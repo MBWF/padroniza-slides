@@ -1,0 +1,31 @@
+---
+globs: apps/mobile/**
+alwaysApply: false
+---
+# Forms and Validation
+
+This document defines the required patterns for forms and validation in the mobile app.
+
+## Validation Rules
+
+- Use Zod for all validation schemas
+- Define schemas outside components and infer types with `z.infer`
+- Return a single error message per field
+
+## Form State
+
+- Keep form state local to the screen or a dedicated hook
+- Normalize values (trim, parse numbers) before submit
+
+## Example
+
+```tsx
+import { z } from "zod";
+
+export const loginSchema = z.object({
+  email: z.string().email(),
+  password: z.string().min(6),
+});
+
+export type LoginValues = z.infer<typeof loginSchema>;
+```

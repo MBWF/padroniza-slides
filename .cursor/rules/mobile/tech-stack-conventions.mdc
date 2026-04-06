@@ -1,0 +1,24 @@
+---
+globs: apps/mobile/**
+alwaysApply: false
+---
+# Tech Stack Conventions
+
+This document outlines the core technologies used in the mobile app and how they should be implemented.
+
+## Navigation
+
+- Use Expo Router for navigation and routing
+- Keep route files inside `app/` and prefer file-based routing patterns
+- Avoid direct React Navigation usage unless a feature requires it
+
+## Expo SDK
+
+- Prefer Expo modules already in `package.json` over adding new native dependencies
+- Use `expo-image` for performant images
+- Use `@expo/vector-icons` for icons
+
+## Animations and Gestures
+
+- Use `react-native-reanimated` for complex animations
+- Use `react-native-gesture-handler` for gesture interactions

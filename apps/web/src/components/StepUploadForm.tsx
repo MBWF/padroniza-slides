@@ -7,7 +7,9 @@ import { extractMetadata, createMaterial } from '../services/api';
 import { useStandardizerStore } from '../stores/standardizerStore';
 
 const schema = z.object({
-  file: z.custom<File>((v) => v instanceof File, { message: 'Selecione um arquivo .pptx' }),
+  file: z.custom<File>((v) => v instanceof File, {
+    message: 'Selecione um arquivo .pptx',
+  }),
   templateId: z.string().min(1, 'Selecione a turma'),
   cursoSelecionado: z.string().min(1, 'Selecione o curso'),
   disciplina: z.string().min(1, 'Campo obrigatório'),
@@ -170,7 +172,13 @@ export function StepUploadForm() {
             register('cursoSelecionado').onChange(e);
             setValue('templateId', '');
           }}
-          style={{ display: 'block', width: '100%', padding: '8px 12px', borderRadius: 6, border: '1px solid #d1d5db' }}
+          style={{
+            display: 'block',
+            width: '100%',
+            padding: '8px 12px',
+            borderRadius: 6,
+            border: '1px solid #d1d5db',
+          }}
         >
           <option value="">Selecione o curso</option>
           {isLoading ? (
@@ -192,7 +200,13 @@ export function StepUploadForm() {
         <select
           {...register('templateId')}
           disabled={!cursoSelecionado}
-          style={{ display: 'block', width: '100%', padding: '8px 12px', borderRadius: 6, border: '1px solid #d1d5db' }}
+          style={{
+            display: 'block',
+            width: '100%',
+            padding: '8px 12px',
+            borderRadius: 6,
+            border: '1px solid #d1d5db',
+          }}
         >
           <option value="">Selecione a turma</option>
           {turmasDisponiveis.map((t) => (
@@ -273,14 +287,34 @@ export function StepUploadForm() {
 
       {/* Checkboxes de Formatação */}
       <div
-        style={{ background: '#f9fafb', border: '1px solid #e5e7eb', borderRadius: 8, padding: 16, marginBottom: 24 }}
+        style={{
+          background: '#f9fafb',
+          border: '1px solid #e5e7eb',
+          borderRadius: 8,
+          padding: 16,
+          marginBottom: 24,
+        }}
       >
         <p style={{ margin: '0 0 12px', fontWeight: 600 }}>Configurações de Formatação</p>
-        <label style={{ display: 'flex', gap: 8, alignItems: 'center', marginBottom: 8 }}>
+        <label
+          style={{
+            display: 'flex',
+            gap: 8,
+            alignItems: 'center',
+            marginBottom: 8,
+          }}
+        >
           <input type="checkbox" {...register('ajusteTitulo')} />
           Ajuste automático de título (Arial, Negrito, 28pt)
         </label>
-        <label style={{ display: 'flex', gap: 8, alignItems: 'center', marginBottom: 8 }}>
+        <label
+          style={{
+            display: 'flex',
+            gap: 8,
+            alignItems: 'center',
+            marginBottom: 8,
+          }}
+        >
           <input type="checkbox" {...register('ajusteTexto')} />
           Ajuste automático de texto (Arial, 18pt)
         </label>

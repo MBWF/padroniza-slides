@@ -52,9 +52,3 @@ export async function getMaterialStatus(id: string) {
 export function getMaterialDownloadUrl(id: string) {
   return `${BASE}/materials/${id}/download`;
 }
-
-export async function getMaterialPreview(id: string) {
-  const res = await fetch(`${BASE}/materials/${id}/preview`);
-  if (!res.ok) return [];
-  return res.json() as Promise<{ slide: number; original: string; padronizado: string }[]>;
-}

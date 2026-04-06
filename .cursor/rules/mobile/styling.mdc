@@ -1,0 +1,33 @@
+---
+globs: apps/mobile/**
+alwaysApply: false
+---
+# Styling and Design System
+
+This document defines the required styling patterns for the mobile app.
+
+## Style Sources
+
+- Prefer `StyleSheet.create` over inline styles for reusable styles
+- Use `constants/theme.ts` for shared colors, spacing, and typography
+
+## Themed Components
+
+- Prefer `ThemedText` and `ThemedView` for text and surfaces that should react to theme changes
+- Keep platform-specific adjustments isolated and explicit
+
+## Layout Rules
+
+- Use flexbox for layout and avoid fixed widths when possible
+- Use `StyleSheet.compose` or arrays for combining styles instead of spreading objects
+
+## Example
+
+```tsx
+const styles = StyleSheet.create({
+  container: {
+    flex: 1,
+    paddingHorizontal: 16,
+  },
+});
+```

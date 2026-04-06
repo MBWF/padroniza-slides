@@ -114,28 +114,6 @@ export const materialRoutes = new Elysia({ prefix: '/materials' })
     },
   )
 
-  // GET /materials/:id/preview — lista URLs dos PNGs
-  .get('/:id/preview', async ({ params }) => {
-    const { getPreviewUrls, generatePreviews } = await import('../services/preview');
-    const material = await prisma.material.findUnique({
-      where: { id: params.id },
-      select: { arquivoOriginal: true, arquivoPadronizado: true, previewDir: true },
-    });
-    if (!material?.arquivoPadronizado) return [];
-
-    const previewDir = storagePaths.previewDir(params.id);
-    if (!material.previewDir) {
-      // Gerar previews pela primeira vez
-      await generatePreviews(params.id, material.arquivoOriginal, material.arquivoPadronizado);
-      await prisma.material.update({
-        where: { id: params.id },
-        data: { previewDir },
-      });
-    }
-
-    return getPreviewUrls(params.id);
-  })
-
   // GET /materials/:id — status do material
   .get('/:id', async ({ params, set }) => {
     const material = await prisma.material.findUnique({

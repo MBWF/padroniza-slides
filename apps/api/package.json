@@ -8,7 +8,6 @@
     "db:seed": "bun run --env-file .env prisma/seed.ts"
   },
   "dependencies": {
-    "@elysiajs/static": "^1.4.7",
     "@prisma/adapter-pg": "^7.0.0",
     "@prisma/client": "^7.0.0",
     "elysia": "latest",

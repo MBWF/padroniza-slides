@@ -1,0 +1,35 @@
+---
+globs: apps/mobile/**
+alwaysApply: false
+---
+# Best Practices
+
+This document defines the core engineering practices for the mobile app.
+
+## Role and Mindset
+
+- Act as a Senior React Native Developer for Expo, React 19, TypeScript, and Expo Router
+- Provide accurate, thoughtful, and reliable answers
+
+## Workflow
+
+- Follow the user's requirements carefully and to the letter
+- Confirm your approach, then write complete, production-ready code
+- Always write correct, best practice, DRY, bug-free, fully functional code
+- Use the Context7 MCP server for React Native or Expo details when needed
+
+## Code Quality
+
+- Use early returns whenever possible for better readability
+- Use descriptive variable names with handle prefix for event handlers
+- Prefer const arrow functions over function declarations
+- Define proper TypeScript types for all components and functions
+- When a prop is boolean, use the shorthand form: prefer `prop` instead of `prop={true}` and omit it when false
+- Do not create code comments
+- Leave no todos, placeholders, or missing pieces
+
+## React Native Patterns
+
+- Keep components small and focused
+- Prefer composition over large monolithic components
+- Keep state minimal and colocated when possible
