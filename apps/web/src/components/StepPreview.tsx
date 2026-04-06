@@ -33,7 +33,7 @@ export function StepPreview() {
     setDownloading(true);
     try {
       const res = await fetch(downloadUrl);
-      const blob = await res.blob();
+      const blob = (await res.blob()) as Blob;
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;

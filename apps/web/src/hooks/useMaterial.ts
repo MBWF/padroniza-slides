@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { getMaterialStatus, getMaterialPreview } from '../services/api';
+import { getMaterialStatus } from '../services/api';
 
 export function useMaterialStatus(id: string | null, enabled = false) {
   return useQuery({
@@ -11,13 +11,5 @@ export function useMaterialStatus(id: string | null, enabled = false) {
       if (status === 'concluido' || status === 'erro') return false;
       return 1500;
     },
-  });
-}
-
-export function useMaterialPreview(id: string | null, enabled = false) {
-  return useQuery({
-    queryKey: ['material', id, 'preview'],
-    queryFn: () => getMaterialPreview(id!),
-    enabled: !!id && enabled,
   });
 }
