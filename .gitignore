@@ -1,0 +1,14 @@
+node_modules
+bun.lock
+.env
+.env.local
+dist
+build
+.DS_Store
+storage/uploads/*
+storage/output/*
+storage/previews/*
+!storage/uploads/.gitkeep
+!storage/output/.gitkeep
+!storage/previews/.gitkeep
+!storage/templates/.gitkeep
