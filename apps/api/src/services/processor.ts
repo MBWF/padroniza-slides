@@ -77,6 +77,27 @@ async function rebuildPresentationRels(templateZip: JSZip, totalSlides: number):
   return base + `\n  ${slideRels}\n</Relationships>`;
 }
 
+/** Rebuild [Content_Types].xml com as entradas corretas de slides */
+async function rebuildContentTypesXml(templateZip: JSZip, totalSlides: number): Promise<string> {
+  const xml = await templateZip.file('[Content_Types].xml')?.async('string');
+  if (!xml) throw new Error('Template sem [Content_Types].xml');
+
+  // Remove entradas de slides existentes
+  let result = xml.replace(/<Override PartName="\/ppt\/slides\/slide\d+\.xml"[^/]*\/>/g, '');
+
+  // Adiciona entradas para todos os slides do output
+  const slideEntries = Array.from(
+    { length: totalSlides },
+    (_, i) =>
+      `<Override PartName="/ppt/slides/slide${i + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.slide+xml"/>`,
+  ).join('\n  ');
+
+  // Insere antes de </Types>
+  result = result.replace('</Types>', `  ${slideEntries}\n</Types>`);
+
+  return result;
+}
+
 export async function processPresentation(opts: ProcessOptions): Promise<void> {
   const { templatePath, professorPath, outputPath, data, formatting } = opts;
 
@@ -172,6 +193,9 @@ export async function processPresentation(opts: ProcessOptions): Promise<void> {
   const newPresRels = await rebuildPresentationRels(templateZip, totalSlides);
   outputZip.file('ppt/presentation.xml', newPresXml);
   outputZip.file('ppt/_rels/presentation.xml.rels', newPresRels);
+
+  const newContentTypes = await rebuildContentTypesXml(templateZip, totalSlides);
+  outputZip.file('[Content_Types].xml', newContentTypes);
 
   const outBuf = await outputZip.generateAsync({ type: 'nodebuffer', compression: 'DEFLATE' });
   fs.writeFileSync(outputPath, outBuf);
