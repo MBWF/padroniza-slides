@@ -8,11 +8,12 @@
     "db:seed": "bun run --env-file .env prisma/seed.ts"
   },
   "dependencies": {
+    "@elysiajs/static": "^1.4.7",
     "@prisma/adapter-pg": "^7.0.0",
     "@prisma/client": "^7.0.0",
     "elysia": "latest",
-    "jszip": "^3.10.1",
     "fast-xml-parser": "^4.4.0",
+    "jszip": "^3.10.1",
     "shared": "workspace:*"
   },
   "devDependencies": {
