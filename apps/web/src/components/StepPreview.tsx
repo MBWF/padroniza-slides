@@ -12,8 +12,13 @@ export function StepPreview() {
     queryKey: ['material', materialId, 'preview'],
     queryFn: () => getMaterialPreview(materialId!),
     enabled: !!materialId,
-    retry: 3,
-    retryDelay: 2000,
+    retry: 5,
+    retryDelay: 3000,
+    refetchInterval: (query) => {
+      // Para de tentar quando tiver pelo menos 1 slide
+      if ((query.state.data?.length ?? 0) > 0) return false;
+      return 4000; // Tenta a cada 4s enquanto não tiver previews
+    },
   });
 
   const downloadUrl = materialId ? getMaterialDownloadUrl(materialId) : null;
