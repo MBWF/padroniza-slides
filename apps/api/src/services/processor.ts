@@ -66,7 +66,7 @@ async function rebuildPresentationRels(templateZip: JSZip, totalSlides: number):
   const relsXml = await templateZip.file('ppt/_rels/presentation.xml.rels')?.async('string');
   if (!relsXml) throw new Error('Template sem presentation.xml.rels');
 
-  let base = relsXml.replace(/<Relationship[^>]*Type="[^"]*\/slide"[^/]*/g, '');
+  let base = relsXml.replace(/<Relationship[^>]*Type="[^"]*\/slide"[^>]*\/>/g, '');
   base = base.replace(/<\/Relationships>/, '');
 
   const slideRels = Array.from({ length: totalSlides }, (_, i) => {
@@ -129,10 +129,13 @@ export async function processPresentation(opts: ProcessOptions): Promise<void> {
     }
 
     if (zip === professorZip) {
-      if (formatting.ajusteTitulo) {
+      if (formatting.ajusteTitulo && formatting.ajusteTexto) {
+        // Aplica texto primeiro (18pt), depois título (28pt bold) — título vence
+        slideXml = applyFontAdjustment(slideXml, false, 18);
         slideXml = applyFontAdjustment(slideXml, true, 28);
-      }
-      if (formatting.ajusteTexto) {
+      } else if (formatting.ajusteTitulo) {
+        slideXml = applyFontAdjustment(slideXml, true, 28);
+      } else if (formatting.ajusteTexto) {
         slideXml = applyFontAdjustment(slideXml, false, 18);
       }
     }
