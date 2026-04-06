@@ -15,5 +15,8 @@ export const templateRoutes = new Elysia({ prefix: '/templates' }).get('/', asyn
     return acc;
   }, {});
 
-  return Object.entries(grouped).map(([curso, turmas]) => ({ curso, turmas }));
+  return Object.entries(grouped).map(([curso, turmas]) => ({
+    curso,
+    turmas,
+  }));
 });

@@ -11,7 +11,13 @@ export const storagePaths = {
   output: path.join(STORAGE_DIR, 'output'),
   previews: path.join(STORAGE_DIR, 'previews'),
 
-  templateFile: (filePath: string) => path.join(STORAGE_DIR, filePath),
+  templateFile: (filePath: string) => {
+    const resolved = path.resolve(STORAGE_DIR, filePath);
+    if (!resolved.startsWith(STORAGE_DIR + path.sep) && resolved !== STORAGE_DIR) {
+      throw new Error(`Path traversal detected: "${filePath}" resolves outside storage directory`);
+    }
+    return resolved;
+  },
   uploadFile: (id: string) => path.join(STORAGE_DIR, 'uploads', `${id}.pptx`),
   outputFile: (id: string) => path.join(STORAGE_DIR, 'output', `${id}.pptx`),
   previewDir: (id: string) => path.join(STORAGE_DIR, 'previews', id),

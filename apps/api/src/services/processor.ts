@@ -22,7 +22,13 @@ export interface ProcessOptions {
 /** Substitui texto exato em XML de slide */
 function fillPlaceholder(xml: string, placeholder: string, value: string): string {
   // Placeholders podem estar quebrados em múltiplos <a:r>, então substituímos o texto completo
-  return xml.replace(new RegExp(placeholder.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'g'), value);
+  const escapedValue = value
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&apos;');
+  return xml.replace(new RegExp(placeholder.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'g'), escapedValue);
 }
 
 /** Conta quantos slides um PPTX tem (lê ppt/presentation.xml) */
@@ -39,9 +45,9 @@ function applyFontAdjustment(xml: string, isTitleBold: boolean, fontSize: number
   result = result.replace(/\bsz="(\d+)"/g, `sz="${fontSize * 100}"`);
   result = result.replace(/typeface="[^"]*"/g, 'typeface="Arial"');
   if (isTitleBold) {
-    result = result.replace(/<a:rPr([^>]*)>/g, (match, attrs) => {
-      if (!attrs.includes('b=')) return `<a:rPr${attrs} b="1">`;
-      return match.replace(/b="0"/, 'b="1"');
+    result = result.replace(/<a:rPr([^>]*?)(\/?)>/g, (_, attrs, selfClosing) => {
+      const attrsWithBold = /\bb=/.test(attrs) ? attrs.replace(/\bb="0"/g, 'b="1"') : `${attrs} b="1"`;
+      return `<a:rPr${attrsWithBold}${selfClosing}>`;
     });
   }
   return result;
@@ -117,6 +123,25 @@ export async function processPresentation(opts: ProcessOptions): Promise<void> {
   const profSlideCount = await getSlideCount(professorZip);
   const totalSlides = 2 + profSlideCount + 2; // template[1,2] + prof[all] + template[4,5]
 
+  // Validate that template has the required slides at indices 1, 2, 4, 5
+  const templateSlideCount = await getSlideCount(templateZip);
+  const requiredTemplateSlides = [1, 2, 4, 5];
+  for (const idx of requiredTemplateSlides) {
+    if (idx > templateSlideCount) {
+      throw new Error(
+        `Template inválido: esperado pelo menos 5 slides, mas tem apenas ${templateSlideCount}. ` +
+          `Slide ${idx} é obrigatório (capa=1, disclaimer=2, referências=4, encerramento=5).`,
+      );
+    }
+    const slideFile = templateZip.file(`ppt/slides/slide${idx}.xml`);
+    if (!slideFile) {
+      throw new Error(
+        `Template inválido: slide${idx}.xml não encontrado no arquivo PPTX. ` +
+          `Slides obrigatórios: capa(1), disclaimer(2), referências(4), encerramento(5).`,
+      );
+    }
+  }
+
   const outputZip = new JSZip();
   const copyPromises: Promise<void>[] = [];
   templateZip.forEach((relativePath, file) => {
@@ -128,12 +153,19 @@ export async function processPresentation(opts: ProcessOptions): Promise<void> {
       );
     }
   });
-  await Promise.all(copyPromises);
+  try {
+    await Promise.all(copyPromises);
+  } catch (err) {
+    throw new Error(`Falha ao copiar arquivos base do template: ${err instanceof Error ? err.message : String(err)}`);
+  }
 
   const slideSlots: { zip: JSZip; slideIndex: number }[] = [
     { zip: templateZip, slideIndex: 1 }, // template capa
     { zip: templateZip, slideIndex: 2 }, // template disclaimer
-    ...Array.from({ length: profSlideCount }, (_, i) => ({ zip: professorZip, slideIndex: i + 1 })),
+    ...Array.from({ length: profSlideCount }, (_, i) => ({
+      zip: professorZip,
+      slideIndex: i + 1,
+    })),
     { zip: templateZip, slideIndex: 4 }, // template referências
     { zip: templateZip, slideIndex: 5 }, // template encerramento
   ];
@@ -199,7 +231,11 @@ export async function processPresentation(opts: ProcessOptions): Promise<void> {
       );
     }
   });
-  await Promise.all(mediaPromises);
+  try {
+    await Promise.all(mediaPromises);
+  } catch (err) {
+    throw new Error(`Falha ao copiar mídias do professor: ${err instanceof Error ? err.message : String(err)}`);
+  }
 
   const templateRelsXml = (await templateZip.file('ppt/_rels/presentation.xml.rels')?.async('string')) ?? '';
   const startRId = getMaxNonSlideRId(templateRelsXml);
@@ -212,6 +248,9 @@ export async function processPresentation(opts: ProcessOptions): Promise<void> {
   const newContentTypes = await rebuildContentTypesXml(templateZip, totalSlides);
   outputZip.file('[Content_Types].xml', newContentTypes);
 
-  const outBuf = await outputZip.generateAsync({ type: 'nodebuffer', compression: 'DEFLATE' });
+  const outBuf = await outputZip.generateAsync({
+    type: 'nodebuffer',
+    compression: 'DEFLATE',
+  });
   fs.writeFileSync(outputPath, outBuf);
 }

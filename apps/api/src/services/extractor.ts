@@ -54,7 +54,8 @@ export async function extractMetadata(buffer: Buffer): Promise<ExtractedMeta> {
   const slide1Texts = slide1Xml ? extractTextsFromSlideXml(slide1Xml) : [];
 
   // Heurística: nomeProfessor vem do creator ou do maior texto que contém "Prof"
-  const nomeProfessor = creator || slide1Texts.find((t) => t.toLowerCase().startsWith('prof')) || slide1Texts[1] || '';
+  const nomeProfessor =
+    creator || slide1Texts.find((t) => t.toLowerCase().startsWith('prof')) || (slide1Texts[1]?.trim() ?? '');
 
   // Heurística: disciplina = primeiro texto longo do slide 1
   const disciplina = slide1Texts.find((t) => t.length > 5 && !t.toLowerCase().includes('prof')) || slide1Texts[0] || '';

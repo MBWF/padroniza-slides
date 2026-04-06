@@ -4,7 +4,6 @@ import { processPresentation } from '../services/processor';
 import { prisma } from '../db/client';
 import { storagePaths } from '../lib/storage';
 import fs from 'fs';
-import path from 'path';
 
 export const materialRoutes = new Elysia({ prefix: '/materials' })
   // POST /materials/extract — extrai metadados do PPTX
@@ -28,7 +27,9 @@ export const materialRoutes = new Elysia({ prefix: '/materials' })
       const buffer = Buffer.from(await file.arrayBuffer());
 
       // Verificar que o template existe
-      const template = await prisma.template.findUnique({ where: { id: body.templateId } });
+      const template = await prisma.template.findUnique({
+        where: { id: body.templateId },
+      });
       if (!template) {
         set.status = 404;
         return { error: 'Template não encontrado' };
@@ -43,29 +44,56 @@ export const materialRoutes = new Elysia({ prefix: '/materials' })
           nomeProfessor: body.nomeProfessor,
           linkedin: body.linkedin,
           agradecimento: body.agradecimento,
-          ajusteTitulo: body.ajusteTitulo === 'true' || body.ajusteTitulo === true,
-          ajusteTexto: body.ajusteTexto === 'true' || body.ajusteTexto === true,
-          footerImagens: body.footerImagens === 'true' || body.footerImagens === true,
+          ajusteTitulo: body.ajusteTitulo,
+          ajusteTexto: body.ajusteTexto,
+          footerImagens: body.footerImagens,
           arquivoOriginal: storagePaths.uploadFile('tmp'),
           status: 'processando',
         },
       });
 
-      // Salvar arquivo original
+      // Salvar arquivo original — clean up DB record if this fails
       const uploadPath = storagePaths.uploadFile(material.id);
-      fs.writeFileSync(uploadPath, buffer);
+      try {
+        fs.writeFileSync(uploadPath, buffer);
+      } catch (writeErr) {
+        console.error('[materials.post] Failed to write upload file, cleaning up DB record:', writeErr);
+        await prisma.material.delete({ where: { id: material.id } }).catch(() => {});
+        set.status = 500;
+        return { error: 'Falha ao salvar arquivo enviado' };
+      }
 
-      // Atualizar path do arquivo original
-      await prisma.material.update({
-        where: { id: material.id },
-        data: { arquivoOriginal: uploadPath },
-      });
+      // Atualizar path do arquivo original — clean up file + DB record if this fails
+      try {
+        await prisma.material.update({
+          where: { id: material.id },
+          data: { arquivoOriginal: uploadPath },
+        });
+      } catch (updateErr) {
+        console.error('[materials.post] Failed to update arquivoOriginal, cleaning up:', updateErr);
+        fs.rmSync(uploadPath, { force: true });
+        await prisma.material.delete({ where: { id: material.id } }).catch(() => {});
+        set.status = 500;
+        return { error: 'Falha ao registrar arquivo enviado' };
+      }
+
+      // Verificar que o arquivo do template existe em disco
+      const templateFilePath = storagePaths.templateFile(template.filePath);
+      if (!fs.existsSync(templateFilePath)) {
+        console.error(`[materials.post] Template file not found on disk: ${templateFilePath}`);
+        fs.rmSync(uploadPath, { force: true });
+        await prisma.material.delete({ where: { id: material.id } }).catch(() => {});
+        set.status = 422;
+        return {
+          error: 'Arquivo do template não encontrado no servidor. Faça o upload do template novamente.',
+        };
+      }
 
       try {
         const outputPath = storagePaths.outputFile(material.id);
 
         await processPresentation({
-          templatePath: path.join(storagePaths.templates, path.basename(template.filePath)),
+          templatePath: templateFilePath,
           professorPath: uploadPath,
           outputPath,
           data: {
@@ -89,6 +117,7 @@ export const materialRoutes = new Elysia({ prefix: '/materials' })
 
         return { id: material.id, status: 'concluido' };
       } catch (err) {
+        console.error('[materials.post] processPresentation failed:', err);
         const erroMsg = err instanceof Error ? err.message : String(err);
         await prisma.material.update({
           where: { id: material.id },
@@ -107,9 +136,9 @@ export const materialRoutes = new Elysia({ prefix: '/materials' })
         nomeProfessor: t.String(),
         linkedin: t.String(),
         agradecimento: t.String(),
-        ajusteTitulo: t.Any(),
-        ajusteTexto: t.Any(),
-        footerImagens: t.Any(),
+        ajusteTitulo: t.BooleanString(),
+        ajusteTexto: t.BooleanString(),
+        footerImagens: t.BooleanString(),
       }),
     },
   )
@@ -140,9 +169,14 @@ export const materialRoutes = new Elysia({ prefix: '/materials' })
   .get('/:id/download', async ({ params, set }) => {
     const material = await prisma.material.findUnique({
       where: { id: params.id },
-      select: { arquivoPadronizado: true, disciplina: true, nomeProfessor: true },
+      select: {
+        arquivoPadronizado: true,
+        disciplina: true,
+        nomeProfessor: true,
+      },
     });
     if (!material?.arquivoPadronizado || !fs.existsSync(material.arquivoPadronizado)) {
+      console.error(`[materials.download] arquivo não encontrado para material ${params.id}`);
       set.status = 404;
       return { error: 'Arquivo não encontrado' };
     }

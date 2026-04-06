@@ -1,15 +1,22 @@
 import { useState, useEffect } from 'react';
-import { parsePPTX, PPTXViewer } from '@kandiforge/pptx-renderer';
+import { Download, RotateCcw, AlertCircle, Loader2, ChevronLeft, ChevronRight } from 'lucide-react';
+import { parsePPTX, SlideView } from '@kandiforge/pptx-renderer';
 import type { PPTXData } from '@kandiforge/pptx-renderer';
 import { useStandardizerStore } from '../stores/standardizerStore';
 import { getMaterialDownloadUrl } from '../services/api';
+import { Button } from './ui/button';
+import { Card, CardContent } from './ui/card';
+
+const SLIDE_DISPLAY_WIDTH = 636;
 
 export function StepPreview() {
   const { materialId, reset } = useStandardizerStore();
   const [pptxData, setPptxData] = useState<PPTXData | null>(null);
+  const [currentSlide, setCurrentSlide] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [downloading, setDownloading] = useState(false);
+  const [downloadError, setDownloadError] = useState<string | null>(null);
 
   const downloadUrl = materialId ? getMaterialDownloadUrl(materialId) : null;
 
@@ -23,7 +30,10 @@ export function StepPreview() {
         return res.arrayBuffer();
       })
       .then((buf) => parsePPTX(buf))
-      .then(setPptxData)
+      .then((data) => {
+        setPptxData(data);
+        setCurrentSlide(0);
+      })
       .catch((e: Error) => setError(e.message))
       .finally(() => setLoading(false));
   }, [downloadUrl]);
@@ -31,47 +41,138 @@ export function StepPreview() {
   const handleDownload = async () => {
     if (!downloadUrl) return;
     setDownloading(true);
+    setDownloadError(null);
     try {
       const res = await fetch(downloadUrl);
+      if (!res.ok) {
+        let message = 'Não foi possível baixar o arquivo.';
+        const responseContentType = res.headers.get('content-type') ?? '';
+        if (responseContentType.includes('application/json')) {
+          const data = (await res.json()) as { error?: string };
+          message = data.error ?? message;
+        } else {
+          await res.text();
+          message = `Não foi possível baixar o arquivo (${res.status}).`;
+        }
+        throw new Error(message);
+      }
+
+      const responseContentType = res.headers.get('content-type') ?? '';
+      const isPptx = responseContentType.includes(
+        'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+      );
+      if (!isPptx) {
+        throw new Error('Resposta inválida do servidor para download do .pptx.');
+      }
+
       const blob = (await res.blob()) as Blob;
       const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
+      const a = (
+        globalThis as {
+          document?: {
+            createElement: (tagName: string) => {
+              href: string;
+              download: string;
+              click: () => void;
+            };
+          };
+        }
+      ).document?.createElement('a');
+      if (!a) {
+        throw new Error('Download indisponível neste ambiente.');
+      }
       a.href = url;
       a.download = res.headers.get('content-disposition')?.match(/filename="([^"]+)"/)?.[1] ?? 'padronizado.pptx';
       a.click();
-      URL.revokeObjectURL(url);
+      setTimeout(() => URL.revokeObjectURL(url), 1500);
+    } catch (downloadErr) {
+      const message = downloadErr instanceof Error ? downloadErr.message : 'Não foi possível baixar o arquivo.';
+      setDownloadError(message);
     } finally {
       setDownloading(false);
     }
   };
 
-  return (
-    <div>
-      {loading ? (
-        <p className="text-center text-gray-500 py-8">Carregando preview...</p>
-      ) : error ? (
-        <p className="text-center text-red-600 py-8">Erro ao carregar preview: {error}</p>
-      ) : pptxData ? (
-        <div className="mb-6 border border-gray-200 rounded-lg overflow-hidden">
-          <PPTXViewer pptxData={pptxData} showFilmstrip />
-        </div>
-      ) : null}
+  const slideDisplayHeight = pptxData
+    ? Math.round(SLIDE_DISPLAY_WIDTH * (pptxData.size.height / pptxData.size.width))
+    : Math.round(SLIDE_DISPLAY_WIDTH * (9 / 16));
 
-      <div className="flex gap-4">
-        <button
+  const totalSlides = pptxData?.slides.length ?? 0;
+
+  return (
+    <div className="space-y-4">
+      <Card className="overflow-hidden">
+        {loading ? (
+          <CardContent className="flex flex-col items-center justify-center gap-3 py-16 text-center">
+            <Loader2 className="w-8 h-8 text-muted-foreground animate-spin" />
+            <p className="text-sm text-muted-foreground font-medium">Carregando preview...</p>
+          </CardContent>
+        ) : error ? (
+          <CardContent className="flex flex-col items-center justify-center gap-3 py-16 text-center">
+            <div className="w-12 h-12 rounded-xl bg-destructive/10 flex items-center justify-center">
+              <AlertCircle className="w-6 h-6 text-destructive" />
+            </div>
+            <p className="text-sm text-destructive font-medium">Erro ao carregar preview: {error}</p>
+          </CardContent>
+        ) : pptxData ? (
+          <>
+            <div className="overflow-hidden">
+              {pptxData.slides[currentSlide] ? (
+                <SlideView
+                  slide={pptxData.slides[currentSlide]}
+                  slideWidth={pptxData.size.width}
+                  slideHeight={pptxData.size.height}
+                  width={SLIDE_DISPLAY_WIDTH}
+                  height={slideDisplayHeight}
+                  renderMode="complete"
+                />
+              ) : null}
+            </div>
+            <div className="flex items-center justify-center gap-4 border-t px-4 py-3">
+              <Button
+                variant="ghost"
+                size="icon"
+                onClick={() => setCurrentSlide((s) => s - 1)}
+                disabled={currentSlide === 0}
+              >
+                <ChevronLeft className="w-4 h-4" />
+              </Button>
+              <span className="text-sm text-muted-foreground">
+                Slide {currentSlide + 1} de {totalSlides}
+              </span>
+              <Button
+                variant="ghost"
+                size="icon"
+                onClick={() => setCurrentSlide((s) => s + 1)}
+                disabled={currentSlide === totalSlides - 1}
+              >
+                <ChevronRight className="w-4 h-4" />
+              </Button>
+            </div>
+          </>
+        ) : null}
+      </Card>
+
+      <div className="flex gap-3">
+        <Button
           onClick={handleDownload}
           disabled={downloading ? true : !downloadUrl}
-          className="flex-1 py-3.5 rounded-lg bg-gray-900 text-white text-base font-semibold disabled:cursor-not-allowed disabled:bg-gray-400"
+          size="lg"
+          className="flex-1 gap-2"
         >
+          <Download className="w-4 h-4" />
           {downloading ? 'Preparando...' : 'Baixar .pptx Padronizado'}
-        </button>
-        <button
-          onClick={reset}
-          className="px-6 py-3.5 rounded-lg bg-white text-gray-900 border border-gray-300 text-base cursor-pointer"
-        >
+        </Button>
+        <Button onClick={reset} variant="outline" size="lg" className="gap-2">
+          <RotateCcw className="w-4 h-4" />
           Nova Padronização
-        </button>
+        </Button>
       </div>
+      {downloadError ? (
+        <div className="rounded-lg border border-destructive/20 bg-destructive/5 p-3">
+          <p className="text-sm text-destructive">{downloadError}</p>
+        </div>
+      ) : null}
     </div>
   );
 }

@@ -1,9 +1,19 @@
 {
+  "files": {
+    "includes": ["**", "!**/dist/**", "!**/.cursor/**"]
+  },
   "formatter": {
     "enabled": true,
     "lineWidth": 120,
     "indentStyle": "space",
     "indentWidth": 2
+  },
+  "css": {
+    "parser": {
+      "cssModules": false,
+      "allowWrongLineComments": false,
+      "tailwindDirectives": true
+    }
   },
   "javascript": {
     "formatter": {
