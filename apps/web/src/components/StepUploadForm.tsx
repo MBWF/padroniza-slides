@@ -4,7 +4,7 @@ import { useForm, Controller } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { useState, useRef } from 'react';
-import { Upload, Sparkles, FileText } from 'lucide-react';
+import { Upload, Sparkles, FileText, Check, ChevronsUpDown } from 'lucide-react';
 import { useTemplates } from '../hooks/useTemplates';
 import { extractMetadata, createMaterial } from '../services/api';
 import { useStandardizerStore } from '../stores/standardizerStore';
@@ -13,6 +13,8 @@ import { Button } from './ui/button';
 import { Input } from './ui/input';
 import { Label } from './ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from './ui/select';
+import { Popover, PopoverContent, PopoverTrigger } from './ui/popover';
+import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from './ui/command';
 import { Checkbox } from './ui/checkbox';
 import { Card, CardContent, CardHeader } from './ui/card';
 
@@ -20,7 +22,6 @@ const schema = z.object({
   file: z.custom<File>((v) => v instanceof File, {
     message: 'Selecione um arquivo .pptx',
   }),
-  templateId: z.string().optional().default(''),
   cursoSelecionado: z.string().min(1, 'Selecione o curso'),
   disciplina: z.string().min(1, 'Campo obrigatório'),
   temaAula: z.string().min(1, 'Campo obrigatório'),
@@ -50,6 +51,7 @@ export function StepUploadForm() {
   const [extracting, setExtracting] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [dragOver, setDragOver] = useState(false);
+  const [cursoOpen, setCursoOpen] = useState(false);
   const [extractedFields, setExtractedFields] = useState<string[]>([]);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -64,9 +66,9 @@ export function StepUploadForm() {
     resolver: zodResolver(schema),
     defaultValues: {
       agradecimento: 'Obrigado!',
-      ajusteTitulo: true,
-      ajusteTexto: true,
-      footerImagens: true,
+      ajusteTitulo: false,
+      ajusteTexto: false,
+      footerImagens: false,
     },
   });
 
@@ -111,7 +113,7 @@ export function StepUploadForm() {
     try {
       const result = await createMaterial({
         file: data.file,
-        templateId: data.templateId,
+        curso: data.cursoSelecionado,
         disciplina: data.disciplina,
         temaAula: data.temaAula,
         nomeProfessor: data.nomeProfessor,
@@ -188,35 +190,62 @@ export function StepUploadForm() {
 
       {/* Curso */}
       <div className="space-y-2">
-        <Label htmlFor="curso">Curso</Label>
+        <Label>Curso</Label>
         <Controller
           name="cursoSelecionado"
           control={control}
           render={({ field }) => (
-            <Select
-              value={field.value}
-              onValueChange={(value) => {
-                field.onChange(value);
-                setValue('templateId', '');
-              }}
-            >
-              <SelectTrigger id="curso">
-                <SelectValue placeholder="Selecione o curso" />
-              </SelectTrigger>
-              <SelectContent side="bottom" avoidCollisions={false}>
-                {isLoading ? (
-                  <SelectItem value="_loading" disabled>
-                    Carregando...
-                  </SelectItem>
-                ) : (
-                  templates?.map((t) => (
-                    <SelectItem key={t.curso} value={t.curso}>
-                      {t.curso}
-                    </SelectItem>
-                  ))
-                )}
-              </SelectContent>
-            </Select>
+            <Popover open={cursoOpen} onOpenChange={setCursoOpen}>
+              <PopoverTrigger asChild>
+                <button
+                  type="button"
+                  role="combobox"
+                  aria-expanded={cursoOpen}
+                  className={cn(
+                    'flex h-11 w-full items-center justify-between rounded-lg border border-border bg-card px-3 py-2 text-sm',
+                    'hover:border-muted-foreground/40 transition-colors',
+                    'focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-1',
+                    field.value ? 'text-foreground' : 'text-muted-foreground',
+                  )}
+                >
+                  {field.value ? field.value : 'Selecione o curso'}
+                  <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 text-muted-foreground" />
+                </button>
+              </PopoverTrigger>
+              <PopoverContent
+                className="w-[var(--radix-popover-trigger-width)] p-0"
+                side="bottom"
+                avoidCollisions={false}
+              >
+                <Command>
+                  <CommandInput placeholder="Buscar curso..." />
+                  <CommandList>
+                    <CommandEmpty>Nenhum curso encontrado.</CommandEmpty>
+                    <CommandGroup>
+                      {isLoading ? (
+                        <CommandItem disabled>Carregando...</CommandItem>
+                      ) : (
+                        templates?.map((t) => (
+                          <CommandItem
+                            key={t.curso}
+                            value={t.curso}
+                            onSelect={(value) => {
+                              field.onChange(value);
+                              setCursoOpen(false);
+                            }}
+                          >
+                            <Check
+                              className={cn('mr-2 h-4 w-4', field.value === t.curso ? 'opacity-100' : 'opacity-0')}
+                            />
+                            {t.curso}
+                          </CommandItem>
+                        ))
+                      )}
+                    </CommandGroup>
+                  </CommandList>
+                </Command>
+              </PopoverContent>
+            </Popover>
           )}
         />
         {errors.cursoSelecionado ? <ErrorMessage message={errors.cursoSelecionado.message} /> : null}

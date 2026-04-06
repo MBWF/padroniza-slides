@@ -3,7 +3,7 @@ const BASE = '/api';
 export async function fetchTemplates() {
   const res = await fetch(`${BASE}/templates`);
   if (!res.ok) throw new Error('Erro ao buscar templates');
-  return res.json() as Promise<{ curso: string; turmas: { id: string; turma: string }[] }[]>;
+  return res.json() as Promise<{ curso: string }[]>;
 }
 
 export async function extractMetadata(file: File) {
@@ -16,7 +16,7 @@ export async function extractMetadata(file: File) {
 
 export interface CreateMaterialPayload {
   file: File;
-  templateId: string;
+  curso: string;
   disciplina: string;
   temaAula: string;
   nomeProfessor: string;
@@ -30,7 +30,7 @@ export interface CreateMaterialPayload {
 export async function createMaterial(payload: CreateMaterialPayload) {
   const form = new FormData();
   form.append('file', payload.file);
-  form.append('templateId', payload.templateId);
+  form.append('curso', payload.curso);
   form.append('disciplina', payload.disciplina);
   form.append('temaAula', payload.temaAula);
   form.append('nomeProfessor', payload.nomeProfessor);

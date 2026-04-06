@@ -27,18 +27,18 @@ export const materialRoutes = new Elysia({ prefix: '/materials' })
       const buffer = Buffer.from(await file.arrayBuffer());
 
       // Verificar que o template existe
-      const template = await prisma.template.findUnique({
-        where: { id: body.templateId },
+      const template = await prisma.template.findFirst({
+        where: { curso: body.curso, ativo: true },
       });
       if (!template) {
         set.status = 404;
-        return { error: 'Template não encontrado' };
+        return { error: 'Template não encontrado para este curso' };
       }
 
       // Criar registro do Material
       const material = await prisma.material.create({
         data: {
-          templateId: body.templateId,
+          templateId: template.id,
           disciplina: body.disciplina,
           temaAula: body.temaAula,
           nomeProfessor: body.nomeProfessor,
@@ -130,7 +130,7 @@ export const materialRoutes = new Elysia({ prefix: '/materials' })
     {
       body: t.Object({
         file: t.File(),
-        templateId: t.String(),
+        curso: t.String(),
         disciplina: t.String(),
         temaAula: t.String(),
         nomeProfessor: t.String(),
