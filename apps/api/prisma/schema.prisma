@@ -1,0 +1,46 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model Template {
+  id        String   @id @default(cuid())
+  curso     String
+  turma     String
+  filePath  String
+  ativo     Boolean  @default(true)
+  createdAt DateTime @default(now())
+
+  materiais Material[]
+
+  @@unique([curso, turma])
+}
+
+model Material {
+  id         String   @id @default(cuid())
+  templateId String
+  template   Template @relation(fields: [templateId], references: [id])
+
+  disciplina    String
+  temaAula      String
+  nomeProfessor String
+  linkedin      String
+  agradecimento String
+
+  ajusteTitulo  Boolean @default(true)
+  ajusteTexto   Boolean @default(true)
+  footerImagens Boolean @default(true)
+
+  arquivoOriginal    String
+  arquivoPadronizado String?
+  previewDir         String?
+
+  status   String  @default("pendente")
+  erroMsg  String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
