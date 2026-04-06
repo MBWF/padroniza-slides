@@ -47,14 +47,22 @@ function applyFontAdjustment(xml: string, isTitleBold: boolean, fontSize: number
   return result;
 }
 
+/** Calcula o maior rId numérico existente nos relacionamentos não-slide */
+function getMaxNonSlideRId(relsXml: string): number {
+  const nonSlide = relsXml.replace(/<Relationship[^>]*Type="[^"]*\/slide"[^>]*\/>/g, '');
+  const matches = [...nonSlide.matchAll(/Id="rId(\d+)"/g)];
+  if (matches.length === 0) return 0;
+  return Math.max(...matches.map((m) => parseInt(m[1]!)));
+}
+
 /** Rebuild ppt/presentation.xml com nova lista de slides */
-async function rebuildPresentationXml(templateZip: JSZip, totalSlides: number): Promise<string> {
+async function rebuildPresentationXml(templateZip: JSZip, totalSlides: number, startRId: number): Promise<string> {
   const presXml = await templateZip.file('ppt/presentation.xml')?.async('string');
   if (!presXml) throw new Error('Template sem ppt/presentation.xml');
 
   const slideIds = Array.from({ length: totalSlides }, (_, i) => {
     const id = 256 + i;
-    const rId = `rId${i + 2}`;
+    const rId = `rId${startRId + 1 + i}`;
     return `<p:sldId id="${id}" r:id="${rId}"/>`;
   }).join('\n    ');
 
@@ -62,19 +70,18 @@ async function rebuildPresentationXml(templateZip: JSZip, totalSlides: number): 
 }
 
 /** Rebuild ppt/_rels/presentation.xml.rels com nova lista de slides */
-async function rebuildPresentationRels(templateZip: JSZip, totalSlides: number): Promise<string> {
+async function rebuildPresentationRels(templateZip: JSZip, totalSlides: number, startRId: number): Promise<string> {
   const relsXml = await templateZip.file('ppt/_rels/presentation.xml.rels')?.async('string');
   if (!relsXml) throw new Error('Template sem presentation.xml.rels');
 
-  let base = relsXml.replace(/<Relationship[^>]*Type="[^"]*\/slide"[^>]*\/>/g, '');
-  base = base.replace(/<\/Relationships>/, '');
+  const base = relsXml.replace(/<Relationship[^>]*Type="[^"]*\/slide"[^>]*\/>/g, '');
 
   const slideRels = Array.from({ length: totalSlides }, (_, i) => {
-    const rId = `rId${i + 2}`;
+    const rId = `rId${startRId + 1 + i}`;
     return `<Relationship Id="${rId}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/slide" Target="slides/slide${i + 1}.xml"/>`;
   }).join('\n  ');
 
-  return base + `\n  ${slideRels}\n</Relationships>`;
+  return base.replace('</Relationships>', `  ${slideRels}\n</Relationships>`);
 }
 
 /** Rebuild [Content_Types].xml com as entradas corretas de slides */
@@ -83,7 +90,7 @@ async function rebuildContentTypesXml(templateZip: JSZip, totalSlides: number): 
   if (!xml) throw new Error('Template sem [Content_Types].xml');
 
   // Remove entradas de slides existentes
-  let result = xml.replace(/<Override PartName="\/ppt\/slides\/slide\d+\.xml"[^/]*\/>/g, '');
+  let result = xml.replace(/<Override PartName="\/ppt\/slides\/slide\d+\.xml"[^>]*\/>/g, '');
 
   // Adiciona entradas para todos os slides do output
   const slideEntries = Array.from(
@@ -167,10 +174,15 @@ export async function processPresentation(opts: ProcessOptions): Promise<void> {
     const destRels = `ppt/slides/_rels/slide${outSlideNum}.xml.rels`;
     let relsXml = (await zip.file(sourceRels)?.async('string')) ?? '';
     if (zip === professorZip && relsXml) {
+      // Aponta para layout 1 do template
       relsXml = relsXml.replace(
         /Target="\.\.\/slideLayouts\/slideLayout\d+\.xml"/g,
         'Target="../slideLayouts/slideLayout1.xml"',
       );
+      // Mídia renomeada com prefixo prof_
+      relsXml = relsXml.replace(/Target="\.\.\/media\/([^"]+)"/g, 'Target="../media/prof_$1"');
+      // Remove referências a notesSlides (não copiamos)
+      relsXml = relsXml.replace(/<Relationship[^>]*\/notesSlide[^>]*\/>\n?/g, '');
     }
     if (relsXml) outputZip.file(destRels, relsXml);
   }
@@ -189,8 +201,11 @@ export async function processPresentation(opts: ProcessOptions): Promise<void> {
   });
   await Promise.all(mediaPromises);
 
-  const newPresXml = await rebuildPresentationXml(templateZip, totalSlides);
-  const newPresRels = await rebuildPresentationRels(templateZip, totalSlides);
+  const templateRelsXml = (await templateZip.file('ppt/_rels/presentation.xml.rels')?.async('string')) ?? '';
+  const startRId = getMaxNonSlideRId(templateRelsXml);
+
+  const newPresXml = await rebuildPresentationXml(templateZip, totalSlides, startRId);
+  const newPresRels = await rebuildPresentationRels(templateZip, totalSlides, startRId);
   outputZip.file('ppt/presentation.xml', newPresXml);
   outputZip.file('ppt/_rels/presentation.xml.rels', newPresRels);
 
