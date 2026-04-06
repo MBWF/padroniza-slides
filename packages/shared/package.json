@@ -1,0 +1,9 @@
+{
+  "name": "shared",
+  "module": "index.ts",
+  "type": "module",
+  "private": true,
+  "dependencies": {
+    "zod": "^4.0.0"
+  }
+}
