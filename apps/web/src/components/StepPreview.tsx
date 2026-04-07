@@ -1,13 +1,16 @@
 import { useState, useEffect } from 'react';
-import { Download, RotateCcw, AlertCircle, Loader2, ChevronLeft, ChevronRight } from 'lucide-react';
+import { Download, RotateCcw, AlertCircle, Loader2, ChevronLeft, ChevronRight, RefreshCw } from 'lucide-react';
 import { parsePPTX, SlideView } from '@kandiforge/pptx-renderer';
 import type { PPTXData } from '@kandiforge/pptx-renderer';
 import { useStandardizerStore } from '../stores/standardizerStore';
-import { getMaterialDownloadUrl } from '../services/api';
+import { getMaterialDownloadUrl, reprocessMaterial } from '../services/api';
 import { Button } from './ui/button';
 import { Card, CardContent } from './ui/card';
+import { Checkbox } from './ui/checkbox';
+import { Label } from './ui/label';
 
 const SLIDE_DISPLAY_WIDTH = 636;
+const TEMPLATE_SLIDE_COUNT = 2;
 
 export function StepPreview() {
   const { materialId, reset } = useStandardizerStore();
@@ -17,14 +20,16 @@ export function StepPreview() {
   const [error, setError] = useState<string | null>(null);
   const [downloading, setDownloading] = useState(false);
   const [downloadError, setDownloadError] = useState<string | null>(null);
+  const [excludedSlides, setExcludedSlides] = useState<Set<number>>(new Set());
+  const [reprocessing, setReprocessing] = useState(false);
+  const [reprocessError, setReprocessError] = useState<string | null>(null);
 
   const downloadUrl = materialId ? getMaterialDownloadUrl(materialId) : null;
 
-  useEffect(() => {
-    if (!downloadUrl) return;
+  const loadPptx = (url: string) => {
     setLoading(true);
     setError(null);
-    fetch(downloadUrl)
+    fetch(url, { cache: 'no-store' })
       .then((res) => {
         if (!res.ok) throw new Error('Erro ao buscar arquivo');
         return res.arrayBuffer();
@@ -36,6 +41,11 @@ export function StepPreview() {
       })
       .catch((e: Error) => setError(e.message))
       .finally(() => setLoading(false));
+  };
+
+  useEffect(() => {
+    if (!downloadUrl) return;
+    loadPptx(downloadUrl);
   }, [downloadUrl]);
 
   const handleDownload = async () => {
@@ -43,7 +53,7 @@ export function StepPreview() {
     setDownloading(true);
     setDownloadError(null);
     try {
-      const res = await fetch(downloadUrl);
+      const res = await fetch(downloadUrl, { cache: 'no-store' });
       if (!res.ok) {
         let message = 'Não foi possível baixar o arquivo.';
         const responseContentType = res.headers.get('content-type') ?? '';
@@ -93,11 +103,48 @@ export function StepPreview() {
     }
   };
 
+  const handleToggleSlide = (professorIndex: number) => {
+    setExcludedSlides((prev) => {
+      const next = new Set(prev);
+      if (next.has(professorIndex)) {
+        next.delete(professorIndex);
+      } else {
+        next.add(professorIndex);
+      }
+      return next;
+    });
+  };
+
+  const handleReprocess = async () => {
+    if (!materialId || !downloadUrl) return;
+    setReprocessing(true);
+    setReprocessError(null);
+    try {
+      await reprocessMaterial(materialId, Array.from(excludedSlides));
+      setExcludedSlides(new Set());
+      loadPptx(downloadUrl);
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Erro ao reprocessar.';
+      setReprocessError(message);
+    } finally {
+      setReprocessing(false);
+    }
+  };
+
+  const totalSlides = pptxData?.slides.length ?? 0;
   const slideDisplayHeight = pptxData
     ? Math.round(SLIDE_DISPLAY_WIDTH * (pptxData.size.height / pptxData.size.width))
     : Math.round(SLIDE_DISPLAY_WIDTH * (9 / 16));
 
-  const totalSlides = pptxData?.slides.length ?? 0;
+  const isProfessorSlide =
+    !loading &&
+    pptxData !== null &&
+    currentSlide >= TEMPLATE_SLIDE_COUNT &&
+    currentSlide < totalSlides - TEMPLATE_SLIDE_COUNT;
+
+  const professorSlideIndex = currentSlide - TEMPLATE_SLIDE_COUNT;
+  const isExcluded = excludedSlides.has(professorSlideIndex);
+  const excludedCount = excludedSlides.size;
 
   return (
     <div className="space-y-4">
@@ -128,6 +175,20 @@ export function StepPreview() {
                 />
               ) : null}
             </div>
+
+            {isProfessorSlide ? (
+              <div className="flex items-center gap-2 border-t px-4 py-2">
+                <Checkbox
+                  id={`footer-toggle-${professorSlideIndex}`}
+                  checked={!isExcluded}
+                  onCheckedChange={() => handleToggleSlide(professorSlideIndex)}
+                />
+                <Label htmlFor={`footer-toggle-${professorSlideIndex}`} className="text-sm cursor-pointer">
+                  Incluir rodapé neste slide
+                </Label>
+              </div>
+            ) : null}
+
             <div className="flex items-center justify-center gap-4 border-t px-4 py-3">
               <Button
                 variant="ghost"
@@ -154,6 +215,12 @@ export function StepPreview() {
       </Card>
 
       <div className="flex gap-3">
+        {excludedCount > 0 ? (
+          <Button onClick={handleReprocess} disabled={reprocessing} size="lg" variant="outline" className="gap-2">
+            <RefreshCw className="w-4 h-4" />
+            {reprocessing ? 'Reprocessando...' : `Reprocessar (${excludedCount})`}
+          </Button>
+        ) : null}
         <Button
           onClick={handleDownload}
           disabled={downloading ? true : !downloadUrl}
@@ -168,9 +235,16 @@ export function StepPreview() {
           Nova Padronização
         </Button>
       </div>
+
       {downloadError ? (
         <div className="rounded-lg border border-destructive/20 bg-destructive/5 p-3">
           <p className="text-sm text-destructive">{downloadError}</p>
+        </div>
+      ) : null}
+
+      {reprocessError ? (
+        <div className="rounded-lg border border-destructive/20 bg-destructive/5 p-3">
+          <p className="text-sm text-destructive">{reprocessError}</p>
         </div>
       ) : null}
     </div>

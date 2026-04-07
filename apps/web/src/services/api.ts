@@ -52,3 +52,19 @@ export async function getMaterialStatus(id: string) {
 export function getMaterialDownloadUrl(id: string) {
   return `${BASE}/materials/${id}/download`;
 }
+
+export async function reprocessMaterial(
+  id: string,
+  slidesExcluidos: number[],
+): Promise<{ id: string; status: string }> {
+  const res = await fetch(`${BASE}/materials/${id}/reprocess`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ slidesExcluidos }),
+  });
+  if (!res.ok) {
+    const data = (await res.json().catch(() => ({}))) as { error?: string };
+    throw new Error(data.error ?? `Erro ao reprocessar material (${res.status})`);
+  }
+  return res.json() as Promise<{ id: string; status: string }>;
+}
