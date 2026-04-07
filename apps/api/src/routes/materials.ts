@@ -189,4 +189,90 @@ export const materialRoutes = new Elysia({ prefix: '/materials' })
         'Content-Disposition': `attachment; filename="${fileName}"`,
       },
     });
-  });
+  })
+
+  // PATCH /materials/:id/reprocess — reprocessa com slidesExcluidos atualizados
+  .patch(
+    '/:id/reprocess',
+    async ({ params, body, set }) => {
+      const material = await prisma.material.findUnique({
+        where: { id: params.id },
+        include: { template: true },
+      });
+
+      if (!material) {
+        set.status = 404;
+        return { error: 'Material não encontrado' };
+      }
+
+      if (material.status === 'processando') {
+        set.status = 409;
+        return { error: 'Material já está sendo processado' };
+      }
+
+      const uploadPath = storagePaths.uploadFile(material.id);
+      if (!fs.existsSync(uploadPath)) {
+        set.status = 422;
+        return { error: 'Arquivo original não encontrado. Não é possível reprocessar.' };
+      }
+
+      const templateFilePath = storagePaths.templateFile(material.template.filePath);
+      if (!fs.existsSync(templateFilePath)) {
+        set.status = 422;
+        return { error: 'Arquivo do template não encontrado no servidor.' };
+      }
+
+      await prisma.material.update({
+        where: { id: material.id },
+        data: { status: 'processando', erroMsg: null },
+      });
+
+      try {
+        const outputPath = storagePaths.outputFile(material.id);
+
+        await processPresentation({
+          templatePath: templateFilePath,
+          professorPath: uploadPath,
+          outputPath,
+          data: {
+            disciplina: material.disciplina,
+            temaAula: material.temaAula,
+            nomeProfessor: material.nomeProfessor,
+            linkedin: material.linkedin,
+            agradecimento: material.agradecimento,
+          },
+          formatting: {
+            ajusteTitulo: material.ajusteTitulo,
+            ajusteTexto: material.ajusteTexto,
+            footerImagens: material.footerImagens,
+            slidesExcluidos: body.slidesExcluidos,
+          },
+        });
+
+        await prisma.material.update({
+          where: { id: material.id },
+          data: {
+            status: 'concluido',
+            arquivoPadronizado: outputPath,
+            slidesExcluidos: JSON.stringify(body.slidesExcluidos),
+          },
+        });
+
+        return { id: material.id, status: 'concluido' };
+      } catch (err) {
+        console.error('[materials.patch.reprocess] processPresentation failed:', err);
+        const erroMsg = err instanceof Error ? err.message : String(err);
+        await prisma.material.update({
+          where: { id: material.id },
+          data: { status: 'erro', erroMsg },
+        });
+        set.status = 500;
+        return { id: material.id, status: 'erro', erroMsg };
+      }
+    },
+    {
+      body: t.Object({
+        slidesExcluidos: t.Array(t.Number()),
+      }),
+    },
+  );
