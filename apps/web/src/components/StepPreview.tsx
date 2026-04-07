@@ -26,10 +26,11 @@ export function StepPreview() {
 
   const downloadUrl = materialId ? getMaterialDownloadUrl(materialId) : null;
 
-  const loadPptx = (url: string) => {
+  useEffect(() => {
+    if (!downloadUrl) return;
     setLoading(true);
     setError(null);
-    fetch(url, { cache: 'no-store' })
+    fetch(downloadUrl, { cache: 'no-store' })
       .then((res) => {
         if (!res.ok) throw new Error('Erro ao buscar arquivo');
         return res.arrayBuffer();
@@ -41,11 +42,6 @@ export function StepPreview() {
       })
       .catch((e: Error) => setError(e.message))
       .finally(() => setLoading(false));
-  };
-
-  useEffect(() => {
-    if (!downloadUrl) return;
-    loadPptx(downloadUrl);
   }, [downloadUrl]);
 
   const handleDownload = async () => {
@@ -121,8 +117,22 @@ export function StepPreview() {
     setReprocessError(null);
     try {
       await reprocessMaterial(materialId, Array.from(excludedSlides));
-      setExcludedSlides(new Set());
-      loadPptx(downloadUrl);
+      setLoading(true);
+      setError(null);
+      fetch(downloadUrl, { cache: 'no-store' })
+        .then((res) => {
+          if (!res.ok) throw new Error('Erro ao buscar arquivo');
+          return res.arrayBuffer();
+        })
+        .then((buf) => parsePPTX(buf))
+        .then((data) => {
+          setPptxData(data);
+          setCurrentSlide(0);
+          // Clear exclusions only after preview successfully loads
+          setExcludedSlides(new Set());
+        })
+        .catch((e: Error) => setError(e.message))
+        .finally(() => setLoading(false));
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Erro ao reprocessar.';
       setReprocessError(message);
@@ -223,7 +233,7 @@ export function StepPreview() {
         ) : null}
         <Button
           onClick={handleDownload}
-          disabled={downloading ? true : !downloadUrl}
+          disabled={downloading || reprocessing || !downloadUrl}
           size="lg"
           className="flex-1 gap-2"
         >
