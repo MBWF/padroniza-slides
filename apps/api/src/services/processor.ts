@@ -1,5 +1,6 @@
 import JSZip from 'jszip';
-import fs from 'fs';
+import fs from 'node:fs';
+import path from 'node:path';
 
 export interface ProcessOptions {
   templatePath: string;
@@ -54,16 +55,85 @@ function applyFontAdjustment(xml: string, isTitleBold: boolean, fontSize: number
   return result;
 }
 
-/** Remove <p:sp> elements cuja posição Y > 6100000 EMU (rodapé pré-existente do professor) */
-function removeExistingFooterShapes(slideXml: string): string {
-  return slideXml.replace(/<p:sp>[\s\S]*?<\/p:sp>/g, (match) => {
-    const offMatch = match.match(/<a:off[^>]*y="(\d+)"/);
-    if (offMatch) {
-      const y = parseInt(offMatch[1]!);
-      if (y > 6100000) return '';
-    }
+const FOOTER_ZONE_START_Y = 6100000;
+const FOOTER_MAX_HEIGHT = 1200000;
+const INSTITUTIONAL_FOOTER_SIGNATURE = /name="RodapeInstitucional"|name="RodapeLogos"|id="9001"|id="9002"/;
+
+function parseTransformMetrics(elementXml: string): { y: number; cy: number } | null {
+  const offMatch = elementXml.match(/<a:off[^>]*\by="(\d+)"/);
+  if (!offMatch) return null;
+  const offY = offMatch[1];
+  if (!offY) return null;
+
+  const y = parseInt(offY, 10);
+  if (Number.isNaN(y)) return null;
+
+  const extMatch = elementXml.match(/<a:ext[^>]*\bcy="(\d+)"/);
+  const extCy = extMatch?.[1];
+  const cy = extCy ? parseInt(extCy, 10) : 0;
+  return { y, cy: Number.isNaN(cy) ? 0 : cy };
+}
+
+function isInstitutionalFooterElement(elementXml: string): boolean {
+  return INSTITUTIONAL_FOOTER_SIGNATURE.test(elementXml);
+}
+
+function isFooterZoneElement(elementXml: string): boolean {
+  const metrics = parseTransformMetrics(elementXml);
+  if (!metrics) return false;
+
+  // Remove apenas elementos ancorados no rodapé (ou tocando a faixa)
+  // e evita excluir imagens/full-bleed muito altas.
+  if (metrics.y >= FOOTER_ZONE_START_Y) return true;
+  if (metrics.cy > FOOTER_MAX_HEIGHT) return false;
+  return metrics.y + metrics.cy >= FOOTER_ZONE_START_Y;
+}
+
+/** Remove elementos de rodapé existentes (shape/picture/group) e rodapé institucional prévio */
+function removeExistingFooterElements(slideXml: string): string {
+  return slideXml.replace(/<p:(sp|pic|grpSp)\b[\s\S]*?<\/p:\1>/g, (match) => {
+    if (isInstitutionalFooterElement(match)) return '';
+    if (isFooterZoneElement(match)) return '';
     return match;
   });
+}
+
+function resolveRelsTarget(baseFilePath: string, target: string): string {
+  const baseDir = path.posix.dirname(baseFilePath);
+  return path.posix.normalize(path.posix.join(baseDir, target));
+}
+
+async function sanitizeFooterInFile(zip: JSZip, filePath: string): Promise<void> {
+  const xml = await zip.file(filePath)?.async('string');
+  if (!xml) return;
+  const cleaned = removeExistingFooterElements(xml);
+  if (cleaned !== xml) {
+    zip.file(filePath, cleaned);
+  }
+}
+
+/**
+ * Remove footer herdado do layout/master usado pelos slides do professor.
+ * Isso evita dupla renderização (layout/master + injeção no slide).
+ */
+async function sanitizeInheritedFooterFromTemplate(zip: JSZip): Promise<void> {
+  const layoutPath = 'ppt/slideLayouts/slideLayout1.xml';
+  await sanitizeFooterInFile(zip, layoutPath);
+
+  const layoutRelsPath = 'ppt/slideLayouts/_rels/slideLayout1.xml.rels';
+  const relsXml = await zip.file(layoutRelsPath)?.async('string');
+  if (!relsXml) return;
+
+  const masterTargets = [
+    ...relsXml.matchAll(/<Relationship[^>]*Type="[^"]*\/slideMaster"[^>]*Target="([^"]+)"[^>]*\/>/g),
+  ]
+    .map((m) => m[1])
+    .filter((target): target is string => Boolean(target));
+
+  for (const target of masterTargets) {
+    const masterPath = resolveRelsTarget(layoutPath, target);
+    await sanitizeFooterInFile(zip, masterPath);
+  }
 }
 
 /** Constrói o XML do rodapé institucional como dois <p:sp> para injeção no spTree */
@@ -138,7 +208,7 @@ function getMaxNonSlideRId(relsXml: string): number {
   const nonSlide = relsXml.replace(/<Relationship[^>]*Type="[^"]*\/slide"[^>]*\/>/g, '');
   const matches = [...nonSlide.matchAll(/Id="rId(\d+)"/g)];
   if (matches.length === 0) return 0;
-  return Math.max(...matches.map((m) => parseInt(m[1]!)));
+  return Math.max(...matches.map((m) => parseInt(m[1] ?? '0', 10)));
 }
 
 /** Rebuild ppt/presentation.xml com nova lista de slides */
@@ -239,6 +309,7 @@ export async function processPresentation(opts: ProcessOptions): Promise<void> {
   } catch (err) {
     throw new Error(`Falha ao copiar arquivos base do template: ${err instanceof Error ? err.message : String(err)}`);
   }
+  await sanitizeInheritedFooterFromTemplate(outputZip);
 
   const slideSlots: { zip: JSZip; slideIndex: number }[] = [
     { zip: templateZip, slideIndex: 1 }, // template capa
@@ -252,7 +323,9 @@ export async function processPresentation(opts: ProcessOptions): Promise<void> {
   ];
 
   for (let i = 0; i < slideSlots.length; i++) {
-    const { zip, slideIndex } = slideSlots[i]!;
+    const slot = slideSlots[i];
+    if (!slot) continue;
+    const { zip, slideIndex } = slot;
     const outSlideNum = i + 1;
     const sourceFile = `ppt/slides/slide${slideIndex}.xml`;
     const destFile = `ppt/slides/slide${outSlideNum}.xml`;
@@ -282,7 +355,7 @@ export async function processPresentation(opts: ProcessOptions): Promise<void> {
 
       // i=0 → template capa, i=1 → template disclaimer, i=2 → prof slide 0, ...
       const professorSlideIndex = i - 2;
-      slideXml = removeExistingFooterShapes(slideXml);
+      slideXml = removeExistingFooterElements(slideXml);
       if (!excludedSet.has(professorSlideIndex)) {
         slideXml = slideXml.replace('</p:spTree>', `${buildFooterXml()}</p:spTree>`);
       }
@@ -311,7 +384,8 @@ export async function processPresentation(opts: ProcessOptions): Promise<void> {
   const mediaPromises: Promise<void>[] = [];
   professorZip.forEach((relativePath, file) => {
     if (!file.dir && relativePath.startsWith('ppt/media/')) {
-      const fileName = relativePath.split('/').pop()!;
+      const fileName = relativePath.split('/').pop();
+      if (!fileName) return;
       mediaPromises.push(
         file.async('nodebuffer').then((buf) => {
           outputZip.file(`ppt/media/prof_${fileName}`, buf);
@@ -345,3 +419,11 @@ export async function processPresentation(opts: ProcessOptions): Promise<void> {
   fs.writeFileSync(tmpPath, outBuf);
   fs.renameSync(tmpPath, outputPath);
 }
+
+export const __processorTestUtils = {
+  parseTransformMetrics,
+  isInstitutionalFooterElement,
+  isFooterZoneElement,
+  removeExistingFooterElements,
+  sanitizeInheritedFooterFromTemplate,
+};
