@@ -193,6 +193,7 @@ async function rebuildContentTypesXml(templateZip: JSZip, totalSlides: number): 
 
 export async function processPresentation(opts: ProcessOptions): Promise<void> {
   const { templatePath, professorPath, outputPath, data, formatting } = opts;
+  const excludedSet = new Set(formatting.slidesExcluidos);
 
   const templateBuf = fs.readFileSync(templatePath);
   const professorBuf = fs.readFileSync(professorPath);
@@ -282,7 +283,7 @@ export async function processPresentation(opts: ProcessOptions): Promise<void> {
       // i=0 → template capa, i=1 → template disclaimer, i=2 → prof slide 0, ...
       const professorSlideIndex = i - 2;
       slideXml = removeExistingFooterShapes(slideXml);
-      if (!formatting.slidesExcluidos.includes(professorSlideIndex)) {
+      if (!excludedSet.has(professorSlideIndex)) {
         slideXml = slideXml.replace('</p:spTree>', `${buildFooterXml()}</p:spTree>`);
       }
     }
@@ -339,5 +340,8 @@ export async function processPresentation(opts: ProcessOptions): Promise<void> {
     type: 'nodebuffer',
     compression: 'DEFLATE',
   });
-  fs.writeFileSync(outputPath, outBuf);
+  // Atomic write: write to a temp file then rename to prevent torn reads
+  const tmpPath = `${outputPath}.tmp`;
+  fs.writeFileSync(tmpPath, outBuf);
+  fs.renameSync(tmpPath, outputPath);
 }

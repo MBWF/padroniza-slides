@@ -205,27 +205,34 @@ export const materialRoutes = new Elysia({ prefix: '/materials' })
         return { error: 'Material não encontrado' };
       }
 
-      if (material.status === 'processando') {
-        set.status = 409;
-        return { error: 'Material já está sendo processado' };
+      if (!material.template) {
+        set.status = 422;
+        return { error: 'Template do material não encontrado.' };
       }
 
       const uploadPath = storagePaths.uploadFile(material.id);
       if (!fs.existsSync(uploadPath)) {
+        console.error(`[materials.patch.reprocess] arquivo original não encontrado: ${uploadPath}`);
         set.status = 422;
         return { error: 'Arquivo original não encontrado. Não é possível reprocessar.' };
       }
 
       const templateFilePath = storagePaths.templateFile(material.template.filePath);
       if (!fs.existsSync(templateFilePath)) {
+        console.error(`[materials.patch.reprocess] arquivo de template não encontrado: ${templateFilePath}`);
         set.status = 422;
         return { error: 'Arquivo do template não encontrado no servidor.' };
       }
 
-      await prisma.material.update({
-        where: { id: material.id },
+      // Atomic claim: only proceed if status is not already 'processando'
+      const claimed = await prisma.material.updateMany({
+        where: { id: material.id, status: { not: 'processando' } },
         data: { status: 'processando', erroMsg: null },
       });
+      if (claimed.count === 0) {
+        set.status = 409;
+        return { error: 'Material já está sendo processado' };
+      }
 
       try {
         const outputPath = storagePaths.outputFile(material.id);
@@ -255,6 +262,7 @@ export const materialRoutes = new Elysia({ prefix: '/materials' })
             status: 'concluido',
             arquivoPadronizado: outputPath,
             slidesExcluidos: JSON.stringify(body.slidesExcluidos),
+            previewDir: null,
           },
         });
 
@@ -267,12 +275,12 @@ export const materialRoutes = new Elysia({ prefix: '/materials' })
           data: { status: 'erro', erroMsg },
         });
         set.status = 500;
-        return { id: material.id, status: 'erro', erroMsg };
+        return { id: material.id, status: 'erro' };
       }
     },
     {
       body: t.Object({
-        slidesExcluidos: t.Array(t.Number()),
+        slidesExcluidos: t.Array(t.Integer({ minimum: 0 })),
       }),
     },
   );
