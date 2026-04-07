@@ -38,8 +38,9 @@ model Material {
   arquivoPadronizado String?
   previewDir         String?
 
-  status   String  @default("pendente")
-  erroMsg  String?
+  status          String  @default("pendente")
+  erroMsg         String?
+  slidesExcluidos String  @default("[]")
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt

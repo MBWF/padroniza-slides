@@ -107,6 +107,7 @@ export const materialRoutes = new Elysia({ prefix: '/materials' })
             ajusteTitulo: material.ajusteTitulo,
             ajusteTexto: material.ajusteTexto,
             footerImagens: material.footerImagens,
+            slidesExcluidos: [],
           },
         });
 

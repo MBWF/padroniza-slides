@@ -16,6 +16,7 @@ export interface ProcessOptions {
     ajusteTitulo: boolean;
     ajusteTexto: boolean;
     footerImagens: boolean;
+    slidesExcluidos: number[];
   };
 }
 
@@ -51,6 +52,85 @@ function applyFontAdjustment(xml: string, isTitleBold: boolean, fontSize: number
     });
   }
   return result;
+}
+
+/** Remove <p:sp> elements cuja posição Y > 6100000 EMU (rodapé pré-existente do professor) */
+function removeExistingFooterShapes(slideXml: string): string {
+  return slideXml.replace(/<p:sp>[\s\S]*?<\/p:sp>/g, (match) => {
+    const offMatch = match.match(/<a:off[^>]*y="(\d+)"/);
+    if (offMatch) {
+      const y = parseInt(offMatch[1]!);
+      if (y > 6100000) return '';
+    }
+    return match;
+  });
+}
+
+/** Constrói o XML do rodapé institucional como dois <p:sp> para injeção no spTree */
+function buildFooterXml(): string {
+  return `<p:sp>
+  <p:nvSpPr>
+    <p:cNvPr id="9001" name="RodapeInstitucional"/>
+    <p:cNvSpPr><a:spLocks noGrp="1"/></p:cNvSpPr>
+    <p:nvPr/>
+  </p:nvSpPr>
+  <p:spPr>
+    <a:xfrm>
+      <a:off x="0" y="6400000"/>
+      <a:ext cx="7000000" cy="458000"/>
+    </a:xfrm>
+    <a:prstGeom prst="rect"><a:avLst/></a:prstGeom>
+    <a:noFill/>
+  </p:spPr>
+  <p:txBody>
+    <a:bodyPr wrap="square" lIns="91440" rIns="91440" tIns="45720" bIns="45720" anchor="ctr"/>
+    <a:lstStyle/>
+    <a:p>
+      <a:r>
+        <a:rPr lang="pt-BR" sz="800" dirty="0">
+          <a:latin typeface="Arial"/>
+        </a:rPr>
+        <a:t>A responsabilidade pela idoneidade, originalidade e licitude dos conte\u00fados did\u00e1ticos apresentados \u00e9 do professor.</a:t>
+      </a:r>
+    </a:p>
+    <a:p>
+      <a:r>
+        <a:rPr lang="pt-BR" sz="800" dirty="0">
+          <a:latin typeface="Arial"/>
+        </a:rPr>
+        <a:t>Proibida a reprodu\u00e7\u00e3o, total ou parcial, sem autoriza\u00e7\u00e3o. Lei n\u00ba 9610/98</a:t>
+      </a:r>
+    </a:p>
+  </p:txBody>
+</p:sp>
+<p:sp>
+  <p:nvSpPr>
+    <p:cNvPr id="9002" name="RodapeLogos"/>
+    <p:cNvSpPr><a:spLocks noGrp="1"/></p:cNvSpPr>
+    <p:nvPr/>
+  </p:nvSpPr>
+  <p:spPr>
+    <a:xfrm>
+      <a:off x="9000000" y="6400000"/>
+      <a:ext cx="3192000" cy="458000"/>
+    </a:xfrm>
+    <a:prstGeom prst="rect"><a:avLst/></a:prstGeom>
+    <a:noFill/>
+  </p:spPr>
+  <p:txBody>
+    <a:bodyPr wrap="square" lIns="91440" rIns="91440" tIns="45720" bIns="45720" anchor="ctr"/>
+    <a:lstStyle/>
+    <a:p>
+      <a:pPr algn="r"/>
+      <a:r>
+        <a:rPr lang="pt-BR" sz="800" b="1" dirty="0">
+          <a:latin typeface="Arial"/>
+        </a:rPr>
+        <a:t>pecege | MBI | USP | ESALQ</a:t>
+      </a:r>
+    </a:p>
+  </p:txBody>
+</p:sp>`;
 }
 
 /** Calcula o maior rId numérico existente nos relacionamentos não-slide */
@@ -197,6 +277,13 @@ export async function processPresentation(opts: ProcessOptions): Promise<void> {
         slideXml = applyFontAdjustment(slideXml, true, 28);
       } else if (formatting.ajusteTexto) {
         slideXml = applyFontAdjustment(slideXml, false, 18);
+      }
+
+      // i=0 → template capa, i=1 → template disclaimer, i=2 → prof slide 0, ...
+      const professorSlideIndex = i - 2;
+      slideXml = removeExistingFooterShapes(slideXml);
+      if (!formatting.slidesExcluidos.includes(professorSlideIndex)) {
+        slideXml = slideXml.replace('</p:spTree>', `${buildFooterXml()}</p:spTree>`);
       }
     }
 
