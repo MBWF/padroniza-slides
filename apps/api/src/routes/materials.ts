@@ -45,7 +45,6 @@ export const materialRoutes = new Elysia({ prefix: '/materials' })
           linkedin: body.linkedin,
           agradecimento: body.agradecimento,
           ajusteTitulo: body.ajusteTitulo,
-          ajusteTexto: body.ajusteTexto,
           footerImagens: body.footerImagens,
           arquivoOriginal: storagePaths.uploadFile('tmp'),
           status: 'processando',
@@ -105,7 +104,6 @@ export const materialRoutes = new Elysia({ prefix: '/materials' })
           },
           formatting: {
             ajusteTitulo: material.ajusteTitulo,
-            ajusteTexto: material.ajusteTexto,
             footerImagens: material.footerImagens,
             slidesExcluidos: [],
           },
@@ -138,7 +136,6 @@ export const materialRoutes = new Elysia({ prefix: '/materials' })
         linkedin: t.String(),
         agradecimento: t.String(),
         ajusteTitulo: t.BooleanString(),
-        ajusteTexto: t.BooleanString(),
         footerImagens: t.BooleanString(),
       }),
     },
@@ -250,7 +247,6 @@ export const materialRoutes = new Elysia({ prefix: '/materials' })
           },
           formatting: {
             ajusteTitulo: material.ajusteTitulo,
-            ajusteTexto: material.ajusteTexto,
             footerImagens: material.footerImagens,
             slidesExcluidos: body.slidesExcluidos,
           },

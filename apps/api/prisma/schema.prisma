@@ -31,7 +31,6 @@ model Material {
   agradecimento String
 
   ajusteTitulo  Boolean @default(true)
-  ajusteTexto   Boolean @default(true)
   footerImagens Boolean @default(true)
 
   arquivoOriginal    String

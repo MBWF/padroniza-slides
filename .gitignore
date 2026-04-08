@@ -13,3 +13,4 @@ storage/previews/*
 !storage/output/.gitkeep
 !storage/previews/.gitkeep
 !storage/templates/.gitkeep
+docs/plans

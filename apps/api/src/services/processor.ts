@@ -1,6 +1,7 @@
 import JSZip from 'jszip';
 import fs from 'node:fs';
 import path from 'node:path';
+import { buildInstitutionalFooterElements, getInstitutionalFooterAssets } from './institutional-footer';
 
 export interface ProcessOptions {
   templatePath: string;
@@ -15,7 +16,6 @@ export interface ProcessOptions {
   };
   formatting: {
     ajusteTitulo: boolean;
-    ajusteTexto: boolean;
     footerImagens: boolean;
     slidesExcluidos: number[];
   };
@@ -55,9 +55,19 @@ function applyFontAdjustment(xml: string, isTitleBold: boolean, fontSize: number
   return result;
 }
 
+/** Eleva qualquer sz abaixo de minPt*100 para minPt*100 — nunca reduz */
+function enforceMinFontSize(xml: string, minPt = 20): string {
+  return xml.replace(/\bsz="(\d+)"/g, (_, val) => {
+    const sz = parseInt(val, 10);
+    return sz < minPt * 100 ? `sz="${minPt * 100}"` : `sz="${val}"`;
+  });
+}
+
 const FOOTER_ZONE_START_Y = 6100000;
 const FOOTER_MAX_HEIGHT = 1200000;
 const INSTITUTIONAL_FOOTER_SIGNATURE = /name="RodapeInstitucional"|name="RodapeLogos"|id="9001"|id="9002"/;
+const IMAGE_RELATIONSHIP_TYPE = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships/image';
+const RELS_XMLNS = 'http://schemas.openxmlformats.org/package/2006/relationships';
 
 function parseTransformMetrics(elementXml: string): { y: number; cy: number } | null {
   const offMatch = elementXml.match(/<a:off[^>]*\by="(\d+)"/);
@@ -91,11 +101,37 @@ function isFooterZoneElement(elementXml: string): boolean {
 
 /** Remove elementos de rodapé existentes (shape/picture/group) e rodapé institucional prévio */
 function removeExistingFooterElements(slideXml: string): string {
-  return slideXml.replace(/<p:(sp|pic|grpSp)\b[\s\S]*?<\/p:\1>/g, (match) => {
+  return slideXml.replace(/<p:(sp|pic|grpSp|cxnSp)\b[\s\S]*?<\/p:\1>/g, (match) => {
     if (isInstitutionalFooterElement(match)) return '';
     if (isFooterZoneElement(match)) return '';
     return match;
   });
+}
+
+function getMaxShapeId(slideXml: string): number {
+  const ids = [...slideXml.matchAll(/<p:cNvPr[^>]*\bid="(\d+)"/g)].map((m) => parseInt(m[1] ?? '0', 10));
+  if (ids.length === 0) return 0;
+  return Math.max(...ids.filter((id) => !Number.isNaN(id)));
+}
+
+function remapFooterShapeId(elementXml: string, newId: number): string {
+  return elementXml.replace(/<p:cNvPr\b([^>]*)>/, (_match, attrs) => {
+    if (/\bid="\d+"/.test(attrs)) {
+      return `<p:cNvPr${attrs.replace(/\bid="\d+"/, `id="${newId}"`)}>`;
+    }
+    return `<p:cNvPr id="${newId}"${attrs}>`;
+  });
+}
+
+function buildOverlayFooterXml(slideXml: string, footerElements: string[]): string {
+  if (footerElements.length === 0) return '';
+  let nextId = getMaxShapeId(slideXml) + 1;
+  const remappedElements = footerElements.map((element) => {
+    const remapped = remapFooterShapeId(element, nextId);
+    nextId += 1;
+    return remapped;
+  });
+  return remappedElements.join('');
 }
 
 function resolveRelsTarget(baseFilePath: string, target: string): string {
@@ -136,71 +172,39 @@ async function sanitizeInheritedFooterFromTemplate(zip: JSZip): Promise<void> {
   }
 }
 
-/** Constrói o XML do rodapé institucional como dois <p:sp> para injeção no spTree */
-function buildFooterXml(): string {
-  return `<p:sp>
-  <p:nvSpPr>
-    <p:cNvPr id="9001" name="RodapeInstitucional"/>
-    <p:cNvSpPr><a:spLocks noGrp="1"/></p:cNvSpPr>
-    <p:nvPr/>
-  </p:nvSpPr>
-  <p:spPr>
-    <a:xfrm>
-      <a:off x="0" y="6400000"/>
-      <a:ext cx="7000000" cy="458000"/>
-    </a:xfrm>
-    <a:prstGeom prst="rect"><a:avLst/></a:prstGeom>
-    <a:noFill/>
-  </p:spPr>
-  <p:txBody>
-    <a:bodyPr wrap="square" lIns="91440" rIns="91440" tIns="45720" bIns="45720" anchor="ctr"/>
-    <a:lstStyle/>
-    <a:p>
-      <a:r>
-        <a:rPr lang="pt-BR" sz="800" dirty="0">
-          <a:latin typeface="Arial"/>
-        </a:rPr>
-        <a:t>A responsabilidade pela idoneidade, originalidade e licitude dos conte\u00fados did\u00e1ticos apresentados \u00e9 do professor.</a:t>
-      </a:r>
-    </a:p>
-    <a:p>
-      <a:r>
-        <a:rPr lang="pt-BR" sz="800" dirty="0">
-          <a:latin typeface="Arial"/>
-        </a:rPr>
-        <a:t>Proibida a reprodu\u00e7\u00e3o, total ou parcial, sem autoriza\u00e7\u00e3o. Lei n\u00ba 9610/98</a:t>
-      </a:r>
-    </a:p>
-  </p:txBody>
-</p:sp>
-<p:sp>
-  <p:nvSpPr>
-    <p:cNvPr id="9002" name="RodapeLogos"/>
-    <p:cNvSpPr><a:spLocks noGrp="1"/></p:cNvSpPr>
-    <p:nvPr/>
-  </p:nvSpPr>
-  <p:spPr>
-    <a:xfrm>
-      <a:off x="9000000" y="6400000"/>
-      <a:ext cx="3192000" cy="458000"/>
-    </a:xfrm>
-    <a:prstGeom prst="rect"><a:avLst/></a:prstGeom>
-    <a:noFill/>
-  </p:spPr>
-  <p:txBody>
-    <a:bodyPr wrap="square" lIns="91440" rIns="91440" tIns="45720" bIns="45720" anchor="ctr"/>
-    <a:lstStyle/>
-    <a:p>
-      <a:pPr algn="r"/>
-      <a:r>
-        <a:rPr lang="pt-BR" sz="800" b="1" dirty="0">
-          <a:latin typeface="Arial"/>
-        </a:rPr>
-        <a:t>pecege | MBI | USP | ESALQ</a:t>
-      </a:r>
-    </a:p>
-  </p:txBody>
-</p:sp>`;
+function getMaxRelationshipId(relsXml: string): number {
+  const matches = [...relsXml.matchAll(/\bId="rId(\d+)"/g)].map((match) => parseInt(match[1] ?? '0', 10));
+  const valid = matches.filter((value) => !Number.isNaN(value));
+  return valid.length > 0 ? Math.max(...valid) : 0;
+}
+
+function ensureRelationship(
+  relsXml: string,
+  relationshipType: string,
+  target: string,
+): { relsXml: string; relationshipId: string } {
+  const existingMatch = relsXml.match(
+    new RegExp(
+      `<Relationship[^>]*\\bId="(rId\\d+)"[^>]*\\bType="${relationshipType.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}"[^>]*\\bTarget="${target.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}"[^>]*/>`,
+    ),
+  );
+  if (existingMatch?.[1]) {
+    return { relsXml, relationshipId: existingMatch[1] };
+  }
+
+  const baseXml =
+    relsXml.trim() ||
+    `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<Relationships xmlns="${RELS_XMLNS}">\n</Relationships>`;
+  const nextId = `rId${getMaxRelationshipId(baseXml) + 1}`;
+  const relationshipXml = `<Relationship Id="${nextId}" Type="${relationshipType}" Target="${target}"/>`;
+  const updatedXml = baseXml.replace('</Relationships>', `  ${relationshipXml}\n</Relationships>`);
+  return { relsXml: updatedXml, relationshipId: nextId };
+}
+
+function persistInstitutionalFooterMedia(outputZip: JSZip): void {
+  for (const asset of getInstitutionalFooterAssets()) {
+    outputZip.file(asset.targetPath, asset.bytes);
+  }
 }
 
 /** Calcula o maior rId numérico existente nos relacionamentos não-slide */
@@ -310,6 +314,7 @@ export async function processPresentation(opts: ProcessOptions): Promise<void> {
     throw new Error(`Falha ao copiar arquivos base do template: ${err instanceof Error ? err.message : String(err)}`);
   }
   await sanitizeInheritedFooterFromTemplate(outputZip);
+  persistInstitutionalFooterMedia(outputZip);
 
   const slideSlots: { zip: JSZip; slideIndex: number }[] = [
     { zip: templateZip, slideIndex: 1 }, // template capa
@@ -329,8 +334,11 @@ export async function processPresentation(opts: ProcessOptions): Promise<void> {
     const outSlideNum = i + 1;
     const sourceFile = `ppt/slides/slide${slideIndex}.xml`;
     const destFile = `ppt/slides/slide${outSlideNum}.xml`;
+    const sourceRels = `ppt/slides/_rels/slide${slideIndex}.xml.rels`;
+    const destRels = `ppt/slides/_rels/slide${outSlideNum}.xml.rels`;
 
     let slideXml = (await zip.file(sourceFile)?.async('string')) ?? '';
+    let relsXml = (await zip.file(sourceRels)?.async('string')) ?? '';
 
     if (zip === templateZip && slideIndex === 1) {
       slideXml = fillPlaceholder(slideXml, 'Título da aula/disciplina', `${data.disciplina} — ${data.temaAula}`);
@@ -343,39 +351,39 @@ export async function processPresentation(opts: ProcessOptions): Promise<void> {
     }
 
     if (zip === professorZip) {
-      if (formatting.ajusteTitulo && formatting.ajusteTexto) {
-        // Aplica texto primeiro (18pt), depois título (28pt bold) — título vence
-        slideXml = applyFontAdjustment(slideXml, false, 18);
+      if (formatting.ajusteTitulo) {
         slideXml = applyFontAdjustment(slideXml, true, 28);
-      } else if (formatting.ajusteTitulo) {
-        slideXml = applyFontAdjustment(slideXml, true, 28);
-      } else if (formatting.ajusteTexto) {
-        slideXml = applyFontAdjustment(slideXml, false, 18);
+      }
+      slideXml = enforceMinFontSize(slideXml);
+      if (relsXml) {
+        relsXml = relsXml.replace(/Target="\.\.\/media\/([^"]+)"/g, 'Target="../media/prof_$1"');
+        relsXml = relsXml.replace(/<Relationship[^>]*\/notesSlide[^>]*\/>\n?/g, '');
       }
 
       // i=0 → template capa, i=1 → template disclaimer, i=2 → prof slide 0, ...
       const professorSlideIndex = i - 2;
       slideXml = removeExistingFooterElements(slideXml);
       if (!excludedSet.has(professorSlideIndex)) {
-        slideXml = slideXml.replace('</p:spTree>', `${buildFooterXml()}</p:spTree>`);
+        const relLink = ensureRelationship(relsXml, IMAGE_RELATIONSHIP_TYPE, '../media/footer_logo.png');
+        relsXml = relLink.relsXml;
+
+        const footerOverlayXml = buildOverlayFooterXml(
+          slideXml,
+          buildInstitutionalFooterElements(relLink.relationshipId),
+        );
+        if (footerOverlayXml) {
+          slideXml = slideXml.replace('</p:spTree>', `${footerOverlayXml}</p:spTree>`);
+        }
       }
     }
 
     outputZip.file(destFile, slideXml);
-
-    const sourceRels = `ppt/slides/_rels/slide${slideIndex}.xml.rels`;
-    const destRels = `ppt/slides/_rels/slide${outSlideNum}.xml.rels`;
-    let relsXml = (await zip.file(sourceRels)?.async('string')) ?? '';
     if (zip === professorZip && relsXml) {
       // Aponta para layout 1 do template
       relsXml = relsXml.replace(
         /Target="\.\.\/slideLayouts\/slideLayout\d+\.xml"/g,
         'Target="../slideLayouts/slideLayout1.xml"',
       );
-      // Mídia renomeada com prefixo prof_
-      relsXml = relsXml.replace(/Target="\.\.\/media\/([^"]+)"/g, 'Target="../media/prof_$1"');
-      // Remove referências a notesSlides (não copiamos)
-      relsXml = relsXml.replace(/<Relationship[^>]*\/notesSlide[^>]*\/>\n?/g, '');
     }
     if (relsXml) outputZip.file(destRels, relsXml);
   }
@@ -426,4 +434,5 @@ export const __processorTestUtils = {
   isFooterZoneElement,
   removeExistingFooterElements,
   sanitizeInheritedFooterFromTemplate,
+  enforceMinFontSize,
 };

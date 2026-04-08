@@ -29,7 +29,6 @@ const schema = z.object({
   linkedin: z.string().min(1, 'Campo obrigatório'),
   agradecimento: z.enum(['Obrigado!', 'Obrigada!']),
   ajusteTitulo: z.boolean(),
-  ajusteTexto: z.boolean(),
   footerImagens: z.boolean(),
 });
 
@@ -67,7 +66,6 @@ export function StepUploadForm() {
     defaultValues: {
       agradecimento: 'Obrigado!',
       ajusteTitulo: false,
-      ajusteTexto: false,
       footerImagens: false,
     },
   });
@@ -120,7 +118,6 @@ export function StepUploadForm() {
         linkedin: data.linkedin,
         agradecimento: data.agradecimento,
         ajusteTitulo: data.ajusteTitulo,
-        ajusteTexto: data.ajusteTexto,
         footerImagens: data.footerImagens,
       });
       setMaterialId(result.id);
@@ -344,21 +341,6 @@ export function StepUploadForm() {
                       Ajuste automático de título
                     </Label>
                     <p className="text-xs text-muted-foreground">Fonte Arial, Negrito, Tamanho 28</p>
-                  </div>
-                </div>
-              )}
-            />
-            <Controller
-              name="ajusteTexto"
-              control={control}
-              render={({ field }) => (
-                <div className="flex items-start gap-3">
-                  <Checkbox id="ajusteTexto" checked={field.value} onCheckedChange={field.onChange} />
-                  <div className="space-y-0.5">
-                    <Label htmlFor="ajusteTexto" className="cursor-pointer">
-                      Ajuste automático de texto
-                    </Label>
-                    <p className="text-xs text-muted-foreground">Fonte Arial, Tamanho 18</p>
                   </div>
                 </div>
               )}

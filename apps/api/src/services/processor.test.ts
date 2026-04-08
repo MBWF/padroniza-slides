@@ -130,6 +130,10 @@ describe('processor footer cleanup', () => {
         <p:nvGrpSpPr><p:cNvPr id="13" name="FooterGroup"/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr>
         <p:grpSpPr><a:xfrm><a:off x="0" y="6150000"/><a:ext cx="1000000" cy="200000"/></a:xfrm></p:grpSpPr>
       </p:grpSp>
+      <p:cxnSp>
+        <p:nvCxnSpPr><p:cNvPr id="15" name="FooterConnector"/><p:cNvCxnSpPr/><p:nvPr/></p:nvCxnSpPr>
+        <p:spPr><a:xfrm><a:off x="11101703" y="6399616"/><a:ext cx="0" cy="290940"/></a:xfrm></p:spPr>
+      </p:cxnSp>
       <p:pic>
         <p:nvPicPr><p:cNvPr id="14" name="BackgroundPic"/><p:cNvPicPr/><p:nvPr/></p:nvPicPr>
         <p:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="12192000" cy="6858000"/></a:xfrm></p:spPr>
@@ -141,10 +145,11 @@ describe('processor footer cleanup', () => {
     expect(result).not.toContain('name="FooterShape"');
     expect(result).not.toContain('name="FooterPic"');
     expect(result).not.toContain('name="FooterGroup"');
+    expect(result).not.toContain('name="FooterConnector"');
     expect(result).toContain('name="BackgroundPic"');
   });
 
-  it('removes old institutional footer and injects only one copy', async () => {
+  it('removes old institutional footer and injects the institutional footer package', async () => {
     const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'processor-test-'));
     const templatePath = path.join(tempDir, 'template.pptx');
     const professorPath = path.join(tempDir, 'professor.pptx');
@@ -171,7 +176,6 @@ describe('processor footer cleanup', () => {
       },
       formatting: {
         ajusteTitulo: false,
-        ajusteTexto: false,
         footerImagens: true,
         slidesExcluidos: [],
       },
@@ -181,10 +185,18 @@ describe('processor footer cleanup', () => {
     const professorSlideOut = await outZip.file('ppt/slides/slide3.xml')?.async('string');
     expect(professorSlideOut).toBeDefined();
 
-    const institutionalCount = (professorSlideOut?.match(/name="RodapeInstitucional"/g) ?? []).length;
-    const logosCount = (professorSlideOut?.match(/name="RodapeLogos"/g) ?? []).length;
-    expect(institutionalCount).toBe(1);
-    expect(logosCount).toBe(1);
+    expect(professorSlideOut).not.toContain('name="RodapeInstitucional"');
+    expect(professorSlideOut).not.toContain('name="RodapeLogos"');
+    expect(professorSlideOut).toContain('name="RodapeFaixa"');
+    expect(professorSlideOut).toContain('name="RodapeTextoLegal"');
+    expect(professorSlideOut).toContain('name="RodapeNumeroSlide"');
+    expect(professorSlideOut).toContain('type="slidenum"');
+    expect(professorSlideOut).toContain('name="RodapeSeparador"');
+    expect(professorSlideOut).toContain('name="RodapeLogo"');
+
+    const professorRels = await outZip.file('ppt/slides/_rels/slide3.xml.rels')?.async('string');
+    expect(professorRels).toBeDefined();
+    expect(professorRels).toContain('Target="../media/footer_logo.png"');
   });
 
   it('respects slidesExcluidos and leaves professor slide without injected footer', async () => {
@@ -213,7 +225,6 @@ describe('processor footer cleanup', () => {
       },
       formatting: {
         ajusteTitulo: false,
-        ajusteTexto: false,
         footerImagens: true,
         slidesExcluidos: [0],
       },
@@ -224,8 +235,58 @@ describe('processor footer cleanup', () => {
     expect(professorSlideOut).toBeDefined();
     expect(professorSlideOut).not.toContain('name="RodapeInstitucional"');
     expect(professorSlideOut).not.toContain('name="RodapeLogos"');
+    expect(professorSlideOut).not.toContain('name="RodapeFaixa"');
+    expect(professorSlideOut).not.toContain('name="RodapeTextoLegal"');
+    expect(professorSlideOut).not.toContain('name="RodapeNumeroSlide"');
     expect(professorSlideOut).not.toContain('OLD_FOOTER');
     expect(professorSlideOut).toContain('name="Conteudo"');
+  });
+
+  it('injects institutional footer as the last elements for visual overlay even with full-bleed image', async () => {
+    const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'processor-test-'));
+    const templatePath = path.join(tempDir, 'template.pptx');
+    const professorPath = path.join(tempDir, 'professor.pptx');
+    const outputPath = path.join(tempDir, 'output.pptx');
+
+    await createTemplatePptx(templatePath);
+    await createProfessorPptx(
+      professorPath,
+      `<p:pic>
+        <p:nvPicPr><p:cNvPr id="61" name="FullBleedImage"/><p:cNvPicPr/><p:nvPr/></p:nvPicPr>
+        <p:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="12192000" cy="6858000"/></a:xfrm></p:spPr>
+      </p:pic>`,
+    );
+
+    await processPresentation({
+      templatePath,
+      professorPath,
+      outputPath,
+      data: {
+        disciplina: 'Disciplina',
+        temaAula: 'Tema',
+        nomeProfessor: 'Professor',
+        linkedin: 'linkedin.com/in/prof',
+        agradecimento: 'Obrigado!',
+      },
+      formatting: {
+        ajusteTitulo: false,
+        footerImagens: true,
+        slidesExcluidos: [],
+      },
+    });
+
+    const outZip = await JSZip.loadAsync(fs.readFileSync(outputPath));
+    const professorSlideOut = await outZip.file('ppt/slides/slide3.xml')?.async('string');
+    expect(professorSlideOut).toBeDefined();
+    expect(professorSlideOut).toContain('name="FullBleedImage"');
+    expect(professorSlideOut).toContain('name="RodapeFaixa"');
+
+    const fullBleedPos = professorSlideOut?.indexOf('name="FullBleedImage"') ?? -1;
+    const templateFooterPos = professorSlideOut?.indexOf('name="RodapeFaixa"') ?? -1;
+    const spTreeClosePos = professorSlideOut?.indexOf('</p:spTree>') ?? -1;
+    expect(fullBleedPos).toBeGreaterThan(-1);
+    expect(templateFooterPos).toBeGreaterThan(fullBleedPos);
+    expect(spTreeClosePos).toBeGreaterThan(templateFooterPos);
   });
 
   it('sanitizes inherited footer from slideLayout1 and linked slideMaster', async () => {
@@ -250,7 +311,6 @@ describe('processor footer cleanup', () => {
       },
       formatting: {
         ajusteTitulo: false,
-        ajusteTexto: false,
         footerImagens: true,
         slidesExcluidos: [],
       },
@@ -266,5 +326,73 @@ describe('processor footer cleanup', () => {
     expect(layoutXml).not.toContain('name="LegacyLayoutFooter"');
     expect(masterXml).toContain('name="MasterMain"');
     expect(masterXml).not.toContain('name="LegacyMasterFooter"');
+  });
+});
+
+describe('enforceMinFontSize', () => {
+  const { enforceMinFontSize } = __processorTestUtils;
+
+  it('raises a single sz below 20pt to 2000', () => {
+    const xml = '<a:rPr sz="1500"/>';
+    expect(enforceMinFontSize(xml)).toBe('<a:rPr sz="2000"/>');
+  });
+
+  it('leaves a single sz above 20pt unchanged', () => {
+    const xml = '<a:rPr sz="2400"/>';
+    expect(enforceMinFontSize(xml)).toBe('<a:rPr sz="2400"/>');
+  });
+
+  it('raises only the small sz when runs are mixed', () => {
+    const xml = '<a:rPr sz="1200"/><a:rPr sz="2400"/><a:rPr sz="1800"/>';
+    expect(enforceMinFontSize(xml)).toBe('<a:rPr sz="2000"/><a:rPr sz="2400"/><a:rPr sz="2000"/>');
+  });
+
+  it('leaves slide without any sz attribute unchanged', () => {
+    const xml = '<a:rPr lang="pt-BR" dirty="0"><a:latin typeface="Arial"/></a:rPr>';
+    expect(enforceMinFontSize(xml)).toBe(xml);
+  });
+
+  it('title at 2800 is untouched; body sz rises to 2800 when ajusteTitulo=true', async () => {
+    const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'minfont-test-'));
+    const templatePath = path.join(tempDir, 'template.pptx');
+    const professorPath = path.join(tempDir, 'professor.pptx');
+    const outputPath = path.join(tempDir, 'output.pptx');
+
+    await createTemplatePptx(templatePath);
+
+    const bodyShape = `<p:sp>
+  <p:nvSpPr><p:cNvPr id="50" name="Body"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr>
+  <p:spPr><a:xfrm><a:off x="0" y="1000000"/><a:ext cx="1000000" cy="300000"/></a:xfrm></p:spPr>
+  <p:txBody><a:bodyPr/><a:lstStyle/>
+    <a:p><a:r><a:rPr sz="1500"/><a:t>Body text</a:t></a:r></a:p>
+  </p:txBody>
+</p:sp>`;
+    await createProfessorPptx(professorPath, bodyShape);
+
+    await processPresentation({
+      templatePath,
+      professorPath,
+      outputPath,
+      data: {
+        disciplina: 'Disc',
+        temaAula: 'Tema',
+        nomeProfessor: 'Prof',
+        linkedin: 'linkedin.com/in/prof',
+        agradecimento: 'Obrigado!',
+      },
+      formatting: {
+        ajusteTitulo: true,
+        footerImagens: true,
+        slidesExcluidos: [],
+      },
+    });
+
+    const outZip = await JSZip.loadAsync(fs.readFileSync(outputPath));
+    const slideXml = await outZip.file('ppt/slides/slide3.xml')?.async('string');
+    expect(slideXml).toBeDefined();
+    // ajusteTitulo sets all sz to 2800; enforceMinFontSize leaves 2800 untouched
+    expect(slideXml).toContain('sz="2800"');
+    expect(slideXml).not.toContain('sz="1500"');
+    expect(slideXml).not.toContain('sz="2000"');
   });
 });

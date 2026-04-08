@@ -23,7 +23,6 @@ export interface CreateMaterialPayload {
   linkedin: string;
   agradecimento: 'Obrigado!' | 'Obrigada!';
   ajusteTitulo: boolean;
-  ajusteTexto: boolean;
   footerImagens: boolean;
 }
 
@@ -37,7 +36,6 @@ export async function createMaterial(payload: CreateMaterialPayload) {
   form.append('linkedin', payload.linkedin);
   form.append('agradecimento', payload.agradecimento);
   form.append('ajusteTitulo', String(payload.ajusteTitulo));
-  form.append('ajusteTexto', String(payload.ajusteTexto));
   form.append('footerImagens', String(payload.footerImagens));
   const res = await fetch(`${BASE}/materials`, { method: 'POST', body: form });
   return res.json() as Promise<{ id: string; status: string; erroMsg?: string }>;
