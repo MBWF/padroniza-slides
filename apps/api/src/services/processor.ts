@@ -2,6 +2,7 @@ import JSZip from 'jszip';
 import fs from 'node:fs';
 import path from 'node:path';
 import { buildInstitutionalFooterElements, getInstitutionalFooterAssets } from './institutional-footer';
+import { applyContrastAdjustmentToSlideXml } from './contrast-adjustment';
 
 export interface ProcessOptions {
   templatePath: string;
@@ -16,6 +17,7 @@ export interface ProcessOptions {
   };
   formatting: {
     ajusteTitulo: boolean;
+    ajusteContraste: boolean;
     footerImagens: boolean;
     slidesExcluidos: number[];
   };
@@ -355,6 +357,9 @@ export async function processPresentation(opts: ProcessOptions): Promise<void> {
         slideXml = applyFontAdjustment(slideXml, true, 28);
       }
       slideXml = enforceMinFontSize(slideXml);
+      if (formatting.ajusteContraste) {
+        slideXml = applyContrastAdjustmentToSlideXml(slideXml);
+      }
       if (relsXml) {
         relsXml = relsXml.replace(/Target="\.\.\/media\/([^"]+)"/g, 'Target="../media/prof_$1"');
         relsXml = relsXml.replace(/<Relationship[^>]*\/notesSlide[^>]*\/>\n?/g, '');

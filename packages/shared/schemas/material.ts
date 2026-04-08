@@ -16,6 +16,7 @@ export const CreateMaterialSchema = z.object({
   linkedin: z.string().min(1),
   agradecimento: z.enum(['Obrigado!', 'Obrigada!']),
   ajusteTitulo: z.boolean(),
+  ajusteContraste: z.boolean(),
   footerImagens: z.boolean(),
 });
 

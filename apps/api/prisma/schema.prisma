@@ -1,5 +1,8 @@
 generator client {
   provider = "prisma-client-js"
+  // Caminho fixo no pacote api — evita Bun instalar duas cópias de @prisma/client no cache
+  // e o runtime carregar cliente antigo sem colunas novas (ex.: ajusteContraste).
+  output   = "../src/generated/prisma"
 }
 
 datasource db {
@@ -31,6 +34,7 @@ model Material {
   agradecimento String
 
   ajusteTitulo  Boolean @default(true)
+  ajusteContraste Boolean @default(false)
   footerImagens Boolean @default(true)
 
   arquivoOriginal    String

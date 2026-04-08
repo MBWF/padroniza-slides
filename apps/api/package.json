@@ -3,6 +3,7 @@
   "scripts": {
     "dev": "bun run --watch src/index.ts",
     "build": "bun build src/index.ts --outdir dist --target bun",
+    "postinstall": "bunx prisma generate",
     "db:generate": "bunx prisma generate",
     "db:migrate": "bunx prisma migrate dev",
     "db:seed": "bun run --env-file .env prisma/seed.ts"
@@ -10,6 +11,7 @@
   "dependencies": {
     "@prisma/adapter-pg": "^7.0.0",
     "@prisma/client": "^7.0.0",
+    "@prisma/client-runtime-utils": "^7.6.0",
     "elysia": "latest",
     "fast-xml-parser": "^4.4.0",
     "jszip": "^3.10.1",

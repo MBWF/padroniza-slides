@@ -176,6 +176,7 @@ describe('processor footer cleanup', () => {
       },
       formatting: {
         ajusteTitulo: false,
+        ajusteContraste: false,
         footerImagens: true,
         slidesExcluidos: [],
       },
@@ -225,6 +226,7 @@ describe('processor footer cleanup', () => {
       },
       formatting: {
         ajusteTitulo: false,
+        ajusteContraste: false,
         footerImagens: true,
         slidesExcluidos: [0],
       },
@@ -270,6 +272,7 @@ describe('processor footer cleanup', () => {
       },
       formatting: {
         ajusteTitulo: false,
+        ajusteContraste: false,
         footerImagens: true,
         slidesExcluidos: [],
       },
@@ -311,6 +314,7 @@ describe('processor footer cleanup', () => {
       },
       formatting: {
         ajusteTitulo: false,
+        ajusteContraste: false,
         footerImagens: true,
         slidesExcluidos: [],
       },
@@ -382,6 +386,7 @@ describe('enforceMinFontSize', () => {
       },
       formatting: {
         ajusteTitulo: true,
+        ajusteContraste: false,
         footerImagens: true,
         slidesExcluidos: [],
       },
@@ -394,5 +399,48 @@ describe('enforceMinFontSize', () => {
     expect(slideXml).toContain('sz="2800"');
     expect(slideXml).not.toContain('sz="1500"');
     expect(slideXml).not.toContain('sz="2000"');
+  });
+});
+
+describe('processor contrast adjustment', () => {
+  it('updates text color when ajusteContraste=true and shape is in scope', async () => {
+    const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'contrast-test-'));
+    const templatePath = path.join(tempDir, 'template.pptx');
+    const professorPath = path.join(tempDir, 'professor.pptx');
+    const outputPath = path.join(tempDir, 'output.pptx');
+
+    await createTemplatePptx(templatePath);
+    const shapeWithLowContrast = `<p:sp>
+  <p:nvSpPr><p:cNvPr id="70" name="ContrastShape"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr>
+  <p:spPr><a:solidFill><a:srgbClr val="FFF0AA"/></a:solidFill></p:spPr>
+  <p:txBody><a:bodyPr/><a:lstStyle/>
+    <a:p><a:r><a:rPr sz="1200"><a:solidFill><a:srgbClr val="C5D4EA"/></a:solidFill></a:rPr><a:t>Texto</a:t></a:r></a:p>
+  </p:txBody>
+</p:sp>`;
+    await createProfessorPptx(professorPath, shapeWithLowContrast);
+
+    await processPresentation({
+      templatePath,
+      professorPath,
+      outputPath,
+      data: {
+        disciplina: 'Disc',
+        temaAula: 'Tema',
+        nomeProfessor: 'Prof',
+        linkedin: 'linkedin.com/in/prof',
+        agradecimento: 'Obrigado!',
+      },
+      formatting: {
+        ajusteTitulo: false,
+        ajusteContraste: true,
+        footerImagens: true,
+        slidesExcluidos: [],
+      },
+    });
+
+    const outZip = await JSZip.loadAsync(fs.readFileSync(outputPath));
+    const slideXml = await outZip.file('ppt/slides/slide3.xml')?.async('string');
+    expect(slideXml).toBeDefined();
+    expect(slideXml).not.toContain('val="C5D4EA"');
   });
 });
